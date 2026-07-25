@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import jwt from 'jsonwebtoken';
 import db from '../../../../backend/config/db';
 
 import AuthController from '../../../../backend/controllers/authController';
@@ -7,6 +8,8 @@ import teamController from '../../../../backend/controllers/teamController';
 import taskController from '../../../../backend/controllers/taskController';
 
 import LeadModel from '../../../../backend/models/leadModel';
+
+const JWT_SECRET = process.env.JWT_SECRET || 'super-secret-sems-jwt-token-key-change-this-in-production';
 
 function createRes() {
   let status = 200;
@@ -55,7 +58,7 @@ function createRes() {
 async function handleApiRequest(req: NextRequest) {
   await db.initializeDatabase();
   const url = new URL(req.url);
-  const path = url.pathname;
+  const cleanPath = url.pathname.replace(/\/$/, '');
   const method = req.method;
 
   // Extract cookies
@@ -80,6 +83,17 @@ async function handleApiRequest(req: NextRequest) {
     }
   }
 
+  // Populate user from JWT token
+  let user: any = null;
+  const token = cookiesObj.token || req.headers.get('authorization')?.split(' ')[1];
+  if (token) {
+    try {
+      user = jwt.verify(token, JWT_SECRET);
+    } catch {
+      user = null;
+    }
+  }
+
   const reqObj: any = {
     method,
     url: url.pathname + url.search,
@@ -88,27 +102,28 @@ async function handleApiRequest(req: NextRequest) {
     query: queryObj,
     body: bodyObj,
     params: {},
+    user
   };
 
   const resObj = createRes();
 
   try {
     // Auth Routes
-    if (path.endsWith('/api/auth/login') && method === 'POST') {
+    if (cleanPath === '/api/auth/login' && method === 'POST') {
       await AuthController.login(reqObj, resObj);
       return resObj.getResponse();
     }
-    if (path.endsWith('/api/auth/me') && method === 'GET') {
+    if (cleanPath === '/api/auth/me' && method === 'GET') {
       await AuthController.me(reqObj, resObj);
       return resObj.getResponse();
     }
-    if (path.endsWith('/api/auth/logout') && method === 'POST') {
+    if (cleanPath === '/api/auth/logout' && method === 'POST') {
       await AuthController.logout(reqObj, resObj);
       return resObj.getResponse();
     }
 
     // Company & Telemetry
-    if (path.endsWith('/api/company') && method === 'GET') {
+    if (cleanPath === '/api/company' && method === 'GET') {
       const empRes = await db.query('SELECT COUNT(*) AS count FROM employees');
       const deptRes = await db.query('SELECT COUNT(*) AS count FROM departments');
       const teamRes = await db.query('SELECT COUNT(*) AS count FROM teams');
@@ -148,93 +163,104 @@ async function handleApiRequest(req: NextRequest) {
     }
 
     // Employee Routes
-    if (path.endsWith('/api/employees') && method === 'GET') {
+    if (cleanPath === '/api/employees' && method === 'GET') {
       await employeeController.getAllEmployees(reqObj, resObj);
       return resObj.getResponse();
     }
-    if (path.endsWith('/api/employees') && method === 'POST') {
+    if (cleanPath === '/api/employees' && method === 'POST') {
       await employeeController.registerEmployee(reqObj, resObj);
       return resObj.getResponse();
     }
-    if (path.includes('/api/employees/') && method === 'DELETE') {
-      const parts = path.split('/');
+    if (cleanPath.startsWith('/api/employees/') && method === 'DELETE') {
+      const parts = cleanPath.split('/');
       reqObj.params.id = parts[parts.length - 1];
       await employeeController.deleteEmployee(reqObj, resObj);
       return resObj.getResponse();
     }
 
     // Teams Routes
-    if (path.endsWith('/api/teams') && method === 'GET') {
+    if (cleanPath === '/api/teams' && method === 'GET') {
       await teamController.getAllTeams(reqObj, resObj);
       return resObj.getResponse();
     }
-    if (path.endsWith('/api/teams') && method === 'POST') {
+    if (cleanPath === '/api/teams' && method === 'POST') {
       await teamController.registerTeam(reqObj, resObj);
       return resObj.getResponse();
     }
-    if (path.includes('/api/teams/') && method === 'DELETE') {
-      const parts = path.split('/');
+    if (cleanPath.startsWith('/api/teams/') && method === 'DELETE') {
+      const parts = cleanPath.split('/');
       reqObj.params.id = parts[parts.length - 1];
       await teamController.deleteTeam(reqObj, resObj);
       return resObj.getResponse();
     }
 
     // Team Leads Routes
-    if (path.endsWith('/api/team-leads') && method === 'GET') {
-      const leads = await LeadModel.getAll();
-      return NextResponse.json(leads);
+    if (cleanPath === '/api/team-leads' && method === 'GET') {
+      const leads = await LeadModel.getAll(reqObj.user);
+      return NextResponse.json({ leads });
     }
-    if (path.endsWith('/api/team-leads') && method === 'POST') {
-      const { teamLeadId, teamName, fullName, email, phone, loginId, password, createdByHr } = reqObj.body;
-      const created = await LeadModel.create(teamLeadId, teamName, fullName, email, phone, loginId, password, 'Active', createdByHr);
-      return NextResponse.json({ message: 'Team Lead created successfully', lead: created }, { status: 201 });
+    if (cleanPath === '/api/team-leads' && method === 'POST') {
+      // If payload matches team registration format, register team & lead
+      if (reqObj.body.team_name || reqObj.body.confirm_password) {
+        await teamController.registerTeam(reqObj, resObj);
+        return resObj.getResponse();
+      }
+      const { first_name, last_name, email, password, team_name, phone } = reqObj.body;
+      const fullName = `${first_name || ''} ${last_name || ''}`.trim() || 'Team Lead';
+      const allLeads = await LeadModel.getAll();
+      const teamLeadId = `TL${String(allLeads.length + 1).padStart(4, '0')}`;
+      const bcrypt = require('bcryptjs');
+      const passwordHash = await bcrypt.hash(password || '@tl10000', 10);
+      const createdByHr = reqObj.user?.email || reqObj.user?.name || 'HR Admin';
+      const lead = await LeadModel.create(teamLeadId, team_name || 'Innovtrix', fullName, email, phone || '', email || teamLeadId, passwordHash, 'Active', createdByHr);
+      return NextResponse.json({ message: 'Team Lead created successfully', lead, user_id: teamLeadId }, { status: 201 });
     }
-    if (path.includes('/api/team-leads/') && method === 'DELETE') {
-      const parts = path.split('/');
-      const id = parts[parts.length - 1];
+    if (cleanPath.startsWith('/api/team-leads') && method === 'DELETE') {
+      const parts = cleanPath.split('/');
+      const id = parts[parts.length - 1] || queryObj.id;
       await LeadModel.deleteByTeamLeadId(id);
       return NextResponse.json({ message: 'Team Lead deleted successfully' });
     }
 
     // Departments Routes
-    if (path.endsWith('/api/departments') && method === 'GET') {
+    if (cleanPath === '/api/departments' && method === 'GET') {
       const res = await db.query('SELECT * FROM departments ORDER BY name ASC');
       return NextResponse.json(res.rows);
     }
-    if (path.endsWith('/api/departments') && method === 'POST') {
+    if (cleanPath === '/api/departments' && method === 'POST') {
       const { name, description } = reqObj.body;
       const res = await db.query('INSERT INTO departments (name, description) VALUES ($1, $2) RETURNING *', [name, description]);
       return NextResponse.json(res.rows[0], { status: 201 });
     }
 
     // Announcements Routes
-    if (path.endsWith('/api/announcements') && method === 'GET') {
+    if (cleanPath === '/api/announcements' && method === 'GET') {
       const res = await db.query('SELECT * FROM announcements ORDER BY created_at DESC');
       return NextResponse.json(res.rows);
     }
-    if (path.endsWith('/api/announcements') && method === 'POST') {
+    if (cleanPath === '/api/announcements' && method === 'POST') {
       const { title, content } = reqObj.body;
       const res = await db.query('INSERT INTO announcements (title, content) VALUES ($1, $2) RETURNING *', [title, content]);
       return NextResponse.json(res.rows[0], { status: 201 });
     }
 
     // Deleted Logs Routes
-    if (path.endsWith('/api/deleted-logs') && method === 'GET') {
+    if (cleanPath === '/api/deleted-logs' && method === 'GET') {
       const res = await db.query('SELECT * FROM deleted_logs ORDER BY deleted_at DESC');
       return NextResponse.json({ logs: res.rows });
     }
 
     // Task Routes
-    if (path.endsWith('/api/tasks') && method === 'GET') {
+    if (cleanPath === '/api/tasks' && method === 'GET') {
       await taskController.getAllTasks(reqObj, resObj);
       return resObj.getResponse();
     }
-    if (path.endsWith('/api/tasks') && method === 'POST') {
+    if (cleanPath === '/api/tasks' && method === 'POST') {
       await taskController.createTask(reqObj, resObj);
       return resObj.getResponse();
     }
-    if (path.includes('/api/tasks/') && method === 'PUT') {
-      const parts = path.split('/');
+    if (cleanPath.startsWith('/api/tasks/') && method === 'PUT') {
+      const parts = cleanPath.split('/');
       reqObj.params.id = parts[parts.length - 1];
       await taskController.updateTaskStatus(reqObj, resObj);
       return resObj.getResponse();
