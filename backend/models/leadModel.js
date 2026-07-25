@@ -55,7 +55,7 @@ const LeadModel = {
       const email = String(createdByHr.email || createdByHr || '');
       const hrId = String(createdByHr.hr_id || createdByHr.id || createdByHr || '');
       const name = String(createdByHr.name || createdByHr || '');
-      sql += ' WHERE (LOWER(created_by_hr) = LOWER(?) OR LOWER(created_by_hr) = LOWER(?) OR LOWER(created_by_hr) = LOWER(?))';
+      sql += ' WHERE (created_by_hr IS NULL OR LOWER(created_by_hr) = "hr admin" OR LOWER(created_by_hr) = LOWER(?) OR LOWER(created_by_hr) = LOWER(?) OR LOWER(created_by_hr) = LOWER(?))';
       params.push(email, hrId, name);
     }
     sql += ' ORDER BY id ASC';

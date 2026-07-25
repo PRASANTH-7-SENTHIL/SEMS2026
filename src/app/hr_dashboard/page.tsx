@@ -385,6 +385,7 @@ export default function HRDashboard() {
     const res = await fetch('/api/teams/register', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
       body: JSON.stringify({
         team_name: unifiedForm.teamName,
         full_name: unifiedForm.leadName,
