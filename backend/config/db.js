@@ -42,11 +42,11 @@ const mockDb = {
 
 async function seedHRUsers(queryFn) {
   const hrSeeds = [
-    { hr_id: 'HR0001', name: 'HR Admin 1', email: 'hr1@gmail.com', password: '@hr10000' },
-    { hr_id: 'HR0002', name: 'HR Admin 2', email: 'hr2@gmail.com', password: '@hr20000' },
-    { hr_id: 'HR0003', name: 'HR Admin 3', email: 'hr3@gmail.com', password: '@hr30000' },
-    { hr_id: 'HR0004', name: 'HR Admin 4', email: 'hr4@gmail.com', password: '@hr40000' },
-    { hr_id: 'HR0005', name: 'HR Admin 5', email: 'hr5@gmail.com', password: '@hr50000' }
+    { hr_id: 'HR0001', name: 'Prasanth', email: 'hr1@gmail.com', password: '@hr10000' },
+    { hr_id: 'HR0002', name: 'Rahul', email: 'hr2@gmail.com', password: '@hr20000' },
+    { hr_id: 'HR0003', name: 'Rohit', email: 'hr3@gmail.com', password: '@hr30000' },
+    { hr_id: 'HR0004', name: 'Kohli', email: 'hr4@gmail.com', password: '@hr40000' },
+    { hr_id: 'HR0005', name: 'Dhoni', email: 'hr5@gmail.com', password: '@hr50000' }
   ];
 
   for (const hr of hrSeeds) {

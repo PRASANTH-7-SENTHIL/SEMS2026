@@ -15,6 +15,7 @@ interface User {
   id: string;
   email: string;
   role: string;
+  name?: string;
   employeeDetails: {
     first_name: string;
     last_name: string;
@@ -781,7 +782,7 @@ export default function HRDashboard() {
               HR
             </div>
             <div>
-              <div className="text-sm font-bold text-white">Sarah Jenkins</div>
+              <div className="text-sm font-bold text-white">{user?.name || 'Prasanth'}</div>
               <div className="text-[10px] text-gray-500 uppercase tracking-wider">HR Manager</div>
             </div>
           </div>
