@@ -114,7 +114,7 @@ function LoginContent() {
           <div className="grid grid-cols-3 gap-1.5 bg-white/5 border border-white/10 p-1.5 rounded-full backdrop-blur">
             <button
               type="button"
-              onClick={() => { setRole('EMPLOYEE'); setError(null); }}
+              onClick={() => { setRole('EMPLOYEE'); setError(null); router.push('/frontend/login?role=EMPLOYEE'); }}
               className={`py-2 text-xs font-bold rounded-full transition-all ${
                 role === 'EMPLOYEE' 
                   ? 'bg-red-600 text-white shadow-lg shadow-red-600/30 scale-[1.02]' 
@@ -125,7 +125,7 @@ function LoginContent() {
             </button>
             <button
               type="button"
-              onClick={() => { setRole('LEAD'); setError(null); }}
+              onClick={() => { setRole('LEAD'); setError(null); router.push('/frontend/login?role=LEAD'); }}
               className={`py-2 text-xs font-bold rounded-full transition-all ${
                 role === 'LEAD' 
                   ? 'bg-red-600 text-white shadow-lg shadow-red-600/30 scale-[1.02]' 
@@ -136,7 +136,7 @@ function LoginContent() {
             </button>
             <button
               type="button"
-              onClick={() => { setRole('HR'); setError(null); }}
+              onClick={() => { setRole('HR'); setError(null); router.push('/frontend/login?role=HR'); }}
               className={`py-2 text-xs font-bold rounded-full transition-all ${
                 role === 'HR' 
                   ? 'bg-red-600 text-white shadow-lg shadow-red-600/30 scale-[1.02]' 
