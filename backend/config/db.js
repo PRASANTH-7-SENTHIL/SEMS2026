@@ -345,19 +345,23 @@ async function executeMockQuery(sql, params) {
   // 1. SELECT FROM hr_users
   if (queryStr.includes('select') && queryStr.includes('from hr_users')) {
     if (queryStr.includes('hr_id =') && queryStr.includes('email =')) {
-      // Login matching
-      const val = params[0];
-      const match = mockDb.hr_users.filter(u => u.hr_id === val || u.email === val);
+      const val = String(params[0] || '').toLowerCase();
+      const match = mockDb.hr_users.filter(u => (u.hr_id && u.hr_id.toLowerCase() === val) || (u.email && u.email.toLowerCase() === val));
       return { rows: match, rowCount: match.length };
     }
     if (queryStr.includes('hr_id =')) {
-      const val = params[0];
-      const match = mockDb.hr_users.filter(u => u.hr_id === val);
+      const val = String(params[0] || '').toLowerCase();
+      const match = mockDb.hr_users.filter(u => u.hr_id && u.hr_id.toLowerCase() === val);
       return { rows: match, rowCount: match.length };
     }
     if (queryStr.includes('email =')) {
+      const val = String(params[0] || '').toLowerCase();
+      const match = mockDb.hr_users.filter(u => u.email && u.email.toLowerCase() === val);
+      return { rows: match, rowCount: match.length };
+    }
+    if (queryStr.includes('id =')) {
       const val = params[0];
-      const match = mockDb.hr_users.filter(u => u.email === val);
+      const match = mockDb.hr_users.filter(u => String(u.id) === String(val) || (u.hr_id && String(u.hr_id) === String(val)));
       return { rows: match, rowCount: match.length };
     }
     return { rows: mockDb.hr_users, rowCount: mockDb.hr_users.length };
