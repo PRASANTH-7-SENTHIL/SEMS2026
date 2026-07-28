@@ -1,4 +1,4 @@
--- Employee Management System (SEMS) Database Schema
+-- Smart Employee Management System (SEMS 2026) Database Schema
 CREATE DATABASE IF NOT EXISTS `employee_management_system`;
 USE `employee_management_system`;
 
@@ -18,18 +18,19 @@ CREATE TABLE IF NOT EXISTS `hr_users` (
 -- 2. Departments Table
 CREATE TABLE IF NOT EXISTS `departments` (
   `id` INT AUTO_INCREMENT PRIMARY KEY,
-  `name` VARCHAR(100) UNIQUE NOT NULL,
+  `name` VARCHAR(100) NOT NULL,
   `description` TEXT,
+  `created_by_hr` VARCHAR(100) DEFAULT 'hr1@gmail.com',
   `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
 -- 3. Teams Table
 CREATE TABLE IF NOT EXISTS `teams` (
   `team_id` INT AUTO_INCREMENT PRIMARY KEY,
-  `team_name` VARCHAR(255) UNIQUE NOT NULL,
+  `team_name` VARCHAR(255) NOT NULL,
   `department` VARCHAR(100) NOT NULL,
   `description` TEXT,
-  `created_by_hr` VARCHAR(50),
+  `created_by_hr` VARCHAR(100) DEFAULT 'hr1@gmail.com',
   `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -45,7 +46,7 @@ CREATE TABLE IF NOT EXISTS `team_leads` (
   `password` VARCHAR(255) NOT NULL,
   `role` VARCHAR(50) DEFAULT 'TEAM_LEAD',
   `status` VARCHAR(20) DEFAULT 'Active',
-  `created_by_hr` VARCHAR(50),
+  `created_by_hr` VARCHAR(100) DEFAULT 'hr1@gmail.com',
   `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -57,13 +58,12 @@ CREATE TABLE IF NOT EXISTS `employees` (
   `last_name` VARCHAR(50),
   `email` VARCHAR(255) UNIQUE NOT NULL,
   `phone` VARCHAR(20),
-  `department_id` INT,
-  `team_id` INT,
-  `designation` VARCHAR(100),
-  `joining_date` DATE,
-  `salary` DECIMAL(10, 2),
+  `designation` VARCHAR(100) NOT NULL,
+  `department` VARCHAR(100) NOT NULL,
+  `team_name` VARCHAR(255),
+  `created_by_lead` VARCHAR(100),
   `status` VARCHAR(20) DEFAULT 'Active',
-  `password` VARCHAR(255),
+  `password` VARCHAR(255) NULL,
   `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 );
@@ -75,10 +75,12 @@ CREATE TABLE IF NOT EXISTS `tasks` (
   `description` TEXT,
   `assigned_to` VARCHAR(50) NOT NULL,
   `assigned_by` VARCHAR(50) NOT NULL,
-  `due_date` DATE,
+  `deadline` DATE,
   `priority` VARCHAR(20) DEFAULT 'MEDIUM',
   `status` VARCHAR(50) DEFAULT 'PENDING',
-  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+  `progress` INT DEFAULT 0,
+  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 );
 
 -- 7. Attendance Table
