@@ -25,7 +25,9 @@ function logAction(sql, params = [], result = null) {
   }
 }
 
-// Mock database store
+// Mock database store with persistent file storage
+const DB_FILE_PATH = path.join(__dirname, '../../database/mock-db-data.json');
+
 const mockDb = {
   hr_users: [],
   teams: [],
@@ -39,6 +41,37 @@ const mockDb = {
   announcements: [],
   deleted_logs: []
 };
+
+function loadMockDbFromDisk() {
+  try {
+    if (fs.existsSync(DB_FILE_PATH)) {
+      const data = fs.readFileSync(DB_FILE_PATH, 'utf8');
+      const parsed = JSON.parse(data);
+      Object.keys(parsed).forEach(k => {
+        if (Array.isArray(parsed[k]) && parsed[k].length > 0) {
+          mockDb[k] = parsed[k];
+        }
+      });
+    }
+  } catch (e) {
+    console.error('Failed to load persistent mock DB:', e.message);
+  }
+}
+
+function saveMockDbToDisk() {
+  try {
+    const dir = path.dirname(DB_FILE_PATH);
+    if (!fs.existsSync(dir)) {
+      fs.mkdirSync(dir, { recursive: true });
+    }
+    fs.writeFileSync(DB_FILE_PATH, JSON.stringify(mockDb, null, 2), 'utf8');
+  } catch (e) {
+    console.error('Failed to save mock DB:', e.message);
+  }
+}
+
+// Automatically load persistent data on startup
+loadMockDbFromDisk();
 
 async function seedHRUsers(queryFn) {
   const hrSeeds = [
@@ -276,6 +309,10 @@ async function query(sql, params = []) {
   if (useMock) {
     const mockRes = await executeMockQuery(sql, params);
     logAction(sql, params, mockRes);
+    const q = sql.trim().toLowerCase();
+    if (q.startsWith('insert') || q.startsWith('update') || q.startsWith('delete')) {
+      saveMockDbToDisk();
+    }
     return mockRes;
   }
   try {
