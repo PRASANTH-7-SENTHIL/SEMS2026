@@ -31,20 +31,23 @@ const LeadModel = {
   },
 
   async findByLoginId(loginId) {
-    const sql = 'SELECT * FROM team_leads WHERE login_id = ?';
-    const res = await db.query(sql, [loginId]);
+    if (!loginId) return null;
+    const sql = 'SELECT * FROM team_leads WHERE LOWER(TRIM(login_id)) = LOWER(TRIM(?))';
+    const res = await db.query(sql, [String(loginId)]);
     return res.rows[0] || null;
   },
 
   async findByEmail(email) {
-    const sql = 'SELECT * FROM team_leads WHERE email = ?';
-    const res = await db.query(sql, [email]);
+    if (!email) return null;
+    const sql = 'SELECT * FROM team_leads WHERE LOWER(TRIM(email)) = LOWER(TRIM(?))';
+    const res = await db.query(sql, [String(email)]);
     return res.rows[0] || null;
   },
 
   async findByTeamLeadId(teamLeadId) {
-    const sql = 'SELECT * FROM team_leads WHERE team_lead_id = ?';
-    const res = await db.query(sql, [teamLeadId]);
+    if (!teamLeadId) return null;
+    const sql = 'SELECT * FROM team_leads WHERE LOWER(TRIM(team_lead_id)) = LOWER(TRIM(?))';
+    const res = await db.query(sql, [String(teamLeadId)]);
     return res.rows[0] || null;
   },
 
@@ -55,7 +58,7 @@ const LeadModel = {
       const email = String(createdByHr.email || createdByHr || '');
       const hrId = String(createdByHr.hr_id || createdByHr.id || createdByHr || '');
       const name = String(createdByHr.name || createdByHr || '');
-      sql += ' WHERE (created_by_hr IS NULL OR LOWER(created_by_hr) = "hr admin" OR LOWER(created_by_hr) = LOWER(?) OR LOWER(created_by_hr) = LOWER(?) OR LOWER(created_by_hr) = LOWER(?))';
+      sql += ' WHERE (created_by_hr IS NULL OR LOWER(created_by_hr) = "hr admin" OR LOWER(created_by_hr) = "system" OR LOWER(created_by_hr) = LOWER(?) OR LOWER(created_by_hr) = LOWER(?) OR LOWER(created_by_hr) = LOWER(?))';
       params.push(email, hrId, name);
     }
     sql += ' ORDER BY id ASC';

@@ -344,25 +344,17 @@ async function executeMockQuery(sql, params) {
 
   // 1. SELECT FROM hr_users
   if (queryStr.includes('select') && queryStr.includes('from hr_users')) {
-    if (queryStr.includes('hr_id =') && queryStr.includes('email =')) {
-      const val = String(params[0] || '').toLowerCase();
-      const match = mockDb.hr_users.filter(u => (u.hr_id && u.hr_id.toLowerCase() === val) || (u.email && u.email.toLowerCase() === val));
-      return { rows: match, rowCount: match.length };
-    }
-    if (queryStr.includes('hr_id =')) {
-      const val = String(params[0] || '').toLowerCase();
-      const match = mockDb.hr_users.filter(u => u.hr_id && u.hr_id.toLowerCase() === val);
-      return { rows: match, rowCount: match.length };
-    }
-    if (queryStr.includes('email =')) {
-      const val = String(params[0] || '').toLowerCase();
-      const match = mockDb.hr_users.filter(u => u.email && u.email.toLowerCase() === val);
-      return { rows: match, rowCount: match.length };
-    }
-    if (queryStr.includes('id =')) {
-      const val = params[0];
-      const match = mockDb.hr_users.filter(u => String(u.id) === String(val) || (u.hr_id && String(u.hr_id) === String(val)));
-      return { rows: match, rowCount: match.length };
+    if (params && params.length > 0) {
+      const allowedVals = params.map(p => String(p || '').trim().toLowerCase()).filter(Boolean);
+      if (allowedVals.length > 0) {
+        const match = mockDb.hr_users.filter(u => {
+          const uId = String(u.id || '').trim().toLowerCase();
+          const uHrId = String(u.hr_id || '').trim().toLowerCase();
+          const uEmail = String(u.email || '').trim().toLowerCase();
+          return allowedVals.includes(uId) || allowedVals.includes(uHrId) || allowedVals.includes(uEmail);
+        });
+        return { rows: match, rowCount: match.length };
+      }
     }
     return { rows: mockDb.hr_users, rowCount: mockDb.hr_users.length };
   }
@@ -461,17 +453,18 @@ async function executeMockQuery(sql, params) {
 
     if (queryStr.includes('created_by_hr') && params.length > 0) {
       const allowed = params.map(p => String(p).toLowerCase());
-      result = result.filter(tl => tl.created_by_hr && allowed.includes(String(tl.created_by_hr).toLowerCase()));
+      allowed.push('hr admin', 'system', 'null', 'undefined');
+      result = result.filter(tl => !tl.created_by_hr || allowed.includes(String(tl.created_by_hr).toLowerCase()));
     }
 
-    if (queryStr.includes('login_id =')) {
-      const val = params[0];
-      const match = result.filter(tl => tl.login_id === val);
-      return { rows: match, rowCount: match.length };
-    }
-    if (queryStr.includes('email =')) {
-      const val = params[0];
-      const match = result.filter(tl => tl.email === val);
+    if (queryStr.includes('login_id =') || queryStr.includes('team_lead_id =') || queryStr.includes('email =')) {
+      const val = String(params[0] || '').trim().toLowerCase();
+      const match = result.filter(tl => 
+        (tl.login_id && String(tl.login_id).trim().toLowerCase() === val) ||
+        (tl.team_lead_id && String(tl.team_lead_id).trim().toLowerCase() === val) ||
+        (tl.email && String(tl.email).trim().toLowerCase() === val) ||
+        (tl.id && String(tl.id) === val)
+      );
       return { rows: match, rowCount: match.length };
     }
     return { rows: result, rowCount: result.length };
@@ -679,9 +672,15 @@ async function executeMockQuery(sql, params) {
 
   // DELETE FROM team_leads
   if (queryStr.includes('delete from team_leads')) {
-    const val = params[0];
+    const targets = params.map(p => String(p || '').trim().toLowerCase());
     const initialLen = mockDb.team_leads.length;
-    mockDb.team_leads = mockDb.team_leads.filter(tl => tl.team_lead_id !== val && String(tl.id) !== String(val));
+    mockDb.team_leads = mockDb.team_leads.filter(tl => {
+      const idStr = String(tl.id || '').trim().toLowerCase();
+      const leadIdStr = String(tl.team_lead_id || '').trim().toLowerCase();
+      const loginIdStr = String(tl.login_id || '').trim().toLowerCase();
+      const emailStr = String(tl.email || '').trim().toLowerCase();
+      return !targets.includes(idStr) && !targets.includes(leadIdStr) && !targets.includes(loginIdStr) && !targets.includes(emailStr);
+    });
     return { rows: [], rowCount: initialLen - mockDb.team_leads.length };
   }
 

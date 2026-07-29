@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { 
   Building, Users, Briefcase, Award, FileText, Bot, LogOut, Plus, 
   Trash2, Edit3, ShieldAlert, Sparkles, Send, CheckCircle, BarChart3, TrendingUp,
-  CheckSquare, FolderOpen, Upload, Eye, EyeOff, UserCheck, Menu, X
+  CheckSquare, FolderOpen, Folder, Upload, Eye, EyeOff, UserCheck, Menu, X
 } from 'lucide-react';
 import { 
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, LineChart, Line 
@@ -75,6 +75,7 @@ export default function HRDashboard() {
   });
   const [showLeadPassword, setShowLeadPassword] = useState(false);
   const [generatedLead, setGeneratedLead] = useState<any | null>(null);
+  const [showLeadRegisterModal, setShowLeadRegisterModal] = useState(false);
   
   // Tasks assignment
   const [taskForm, setTaskForm] = useState({
@@ -1125,155 +1126,206 @@ export default function HRDashboard() {
 
         {/* Tab 4: Team Leads */}
         {activeTab === 'leads' && (
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-            <div className="lg:col-span-2 space-y-6">
-              <h1 className="text-3xl font-extrabold text-white">Registered Team Leads</h1>
-              <div className="glass rounded-2xl overflow-hidden border border-white/5">
-                <table className="w-full border-collapse text-left text-sm text-gray-400">
-                  <thead className="bg-[#111115] text-xs uppercase font-bold text-white border-b border-white/5">
-                    <tr>
-                      <th className="px-6 py-4">Lead ID</th>
-                      <th className="px-6 py-4">Name</th>
-                      <th className="px-6 py-4">Designation</th>
-                      <th className="px-6 py-4">Team Assign</th>
-                      <th className="px-6 py-4">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-white/5">
-                    {leads.map((lead) => (
-                      <tr key={lead.id} className="hover:bg-white/5 transition-colors">
-                        <td className="px-6 py-4 font-bold text-white">{lead.team_lead_id}</td>
-                        <td className="px-6 py-4 text-white font-medium">{lead.full_name}</td>
-                        <td className="px-6 py-4">{lead.designation || 'Team Lead'}</td>
-                        <td className="px-6 py-4">
-                          <span className="text-xs font-bold bg-purple-500/10 text-purple-400 px-2.5 py-1 rounded-full">
-                            {lead.team_name || 'No Team Assigned'}
-                          </span>
-                        </td>
-                        <td className="px-6 py-4">
-                          <button 
-                            onClick={() => deleteLead(lead.team_lead_id)}
-                            className="p-1.5 bg-red-500/10 hover:bg-red-500/25 rounded-lg text-red-500 transition-colors"
-                            title="Delete Team Lead login ID and account"
-                          >
-                            <Trash2 size={14} />
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+          <div className="space-y-6">
+            {/* Header with Top-Right Register Button */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <h1 className="text-3xl font-extrabold text-white">Registered Team Leads</h1>
+                <p className="text-gray-400 text-sm mt-1">
+                  Manage registered Team Leads and access credentials across your departments.
+                </p>
               </div>
+              <button
+                onClick={() => setShowLeadRegisterModal(true)}
+                className="inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-red-600 hover:bg-red-500 text-white rounded-xl font-bold text-xs shadow-lg shadow-red-600/30 transition-all hover:scale-105 shrink-0"
+              >
+                <Plus size={16} /> Register Team & Lead
+              </button>
             </div>
 
-            <div className="space-y-6">
-              <div className="glass p-6 rounded-2xl space-y-4 border border-white/10">
-                <h3 className="font-bold text-white text-lg">Register Team & Lead</h3>
-                <form onSubmit={handleUnifiedRegister} className="space-y-4">
-                  {/* Team Name */}
-                  <div className="space-y-1">
-                    <label className="text-[10px] text-gray-400 uppercase font-semibold">Team Name (Required)</label>
-                    <input 
-                      required 
-                      type="text" 
-                      placeholder="e.g. Alpha Team"
-                      value={unifiedForm.teamName}
-                      onChange={(e) => setUnifiedForm({ ...unifiedForm, teamName: e.target.value })}
-                      className="w-full bg-[#111115] border border-white/10 focus:border-red-500 rounded-lg px-3 py-2 text-sm text-white focus:outline-none" 
-                    />
-                  </div>
+            {/* Full-width Registered Team Leads Table */}
+            <div className="glass rounded-2xl overflow-x-auto border border-white/5 shadow-2xl">
+              <table className="w-full border-collapse text-left text-sm text-gray-400">
+                <thead className="bg-[#111115] text-xs uppercase font-bold text-white border-b border-white/5">
+                  <tr>
+                    <th className="px-6 py-4">LEAD ID</th>
+                    <th className="px-6 py-4">NAME</th>
+                    <th className="px-6 py-4">DESIGNATION</th>
+                    <th className="px-6 py-4">TEAM ASSIGN</th>
+                    <th className="px-6 py-4">ACTION</th>
+                    <th className="px-6 py-4">EMAIL ID</th>
+                    <th className="px-6 py-4">PASSWORD</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/5">
+                  {leads.map((lead) => (
+                    <tr key={lead.id} className="hover:bg-white/5 transition-colors">
+                      <td className="px-6 py-4 font-bold text-white">{lead.team_lead_id}</td>
+                      <td className="px-6 py-4 text-white font-medium">{lead.full_name}</td>
+                      <td className="px-6 py-4">{lead.designation || 'Team Lead'}</td>
+                      <td className="px-6 py-4">
+                        <span className="text-xs font-bold bg-purple-500/10 text-purple-400 px-2.5 py-1 rounded-full">
+                          {lead.team_name || 'No Team Assigned'}
+                        </span>
+                      </td>
+                      <td className="px-6 py-4">
+                        <button 
+                          onClick={() => deleteLead(lead.team_lead_id)}
+                          className="p-1.5 bg-red-500/10 hover:bg-red-500/25 rounded-lg text-red-500 transition-colors"
+                          title="Delete Team Lead login ID and account"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </td>
+                      <td className="px-6 py-4 text-gray-300 font-mono text-xs">{lead.email || lead.login_id}</td>
+                      <td className="px-6 py-4 text-emerald-400 font-mono text-xs font-bold">{lead.password || '@tl10000'}</td>
+                    </tr>
+                  ))}
+                  {leads.length === 0 && (
+                    <tr>
+                      <td colSpan={7} className="text-center py-10 text-gray-500 text-sm">
+                        No team leads registered yet. Click "+ Register Team & Lead" at top-right to create one.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
 
-                  {/* Team Lead Name */}
-                  <div className="space-y-1">
-                    <label className="text-[10px] text-gray-400 uppercase font-semibold">Team Lead Name (Required)</label>
-                    <input 
-                      required 
-                      type="text" 
-                      placeholder="e.g. David Miller"
-                      value={unifiedForm.leadName}
-                      onChange={(e) => setUnifiedForm({ ...unifiedForm, leadName: e.target.value })}
-                      className="w-full bg-[#111115] border border-white/10 focus:border-red-500 rounded-lg px-3 py-2 text-sm text-white focus:outline-none" 
-                    />
-                  </div>
-
-                  {/* Department Dropdown */}
-                  <div className="space-y-1">
-                    <label className="text-[10px] text-gray-400 uppercase font-semibold">Department (Required)</label>
-                    <select 
-                      required 
-                      value={unifiedForm.department}
-                      onChange={(e) => setUnifiedForm({ ...unifiedForm, department: e.target.value })}
-                      className="w-full bg-[#111115] border border-white/10 focus:border-red-500 rounded-lg px-3 py-2.5 text-sm text-white focus:outline-none"
+            {/* Registration Modal Popup Dialog Box */}
+            {showLeadRegisterModal && (
+              <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4 animate-fade-in">
+                <div className="glass max-w-md w-full p-6 rounded-3xl border border-white/15 space-y-5 shadow-2xl relative">
+                  <div className="flex items-center justify-between border-b border-white/10 pb-4">
+                    <h3 className="font-extrabold text-white text-lg flex items-center gap-2">
+                      <Plus className="text-red-500" size={18} /> Register Team & Lead
+                    </h3>
+                    <button 
+                      onClick={() => setShowLeadRegisterModal(false)}
+                      className="p-1 text-gray-400 hover:text-white rounded-lg hover:bg-white/10"
                     >
-                      <option value="">Select Department</option>
-                      <option value="Software Development">Software Development</option>
-                      <option value="Quality Assurance (QA)">Quality Assurance (QA)</option>
-                      <option value="DevOps & Cloud">DevOps & Cloud</option>
-                      <option value="UI/UX Design">UI/UX Design</option>
-                      <option value="Data Science & AI/ML">Data Science & AI/ML</option>
-                      <option value="Cyber Security">Cyber Security</option>
-                      <option value="Database Administration (DBA)">Database Administration (DBA)</option>
-                      <option value="IT Support">IT Support</option>
-                      <option value="Project Management (PMO)">Project Management (PMO)</option>
-                      <option value="Business Analysis (BA)">Business Analysis (BA)</option>
-                    </select>
+                      <X size={18} />
+                    </button>
                   </div>
 
-                  {/* Login ID / Email */}
-                  <div className="space-y-1">
-                    <label className="text-[10px] text-gray-400 uppercase font-semibold">Login ID (Email ID - Required)</label>
-                    <input 
-                      required 
-                      type="email" 
-                      placeholder="e.g. lead@gmail.com"
-                      value={unifiedForm.loginId}
-                      onChange={(e) => setUnifiedForm({ ...unifiedForm, loginId: e.target.value })}
-                      className="w-full bg-[#111115] border border-white/10 focus:border-red-500 rounded-lg px-3 py-2 text-sm text-white focus:outline-none" 
-                    />
-                  </div>
-
-                  {/* Password with Eye icon toggle */}
-                  <div className="space-y-1">
-                    <label className="text-[10px] text-gray-400 uppercase font-semibold">Password (Required)</label>
-                    <div className="relative">
+                  <form onSubmit={async (e) => {
+                    await handleUnifiedRegister(e);
+                    setShowLeadRegisterModal(false);
+                  }} className="space-y-4">
+                    {/* Team Name */}
+                    <div className="space-y-1">
+                      <label className="text-[10px] text-gray-400 uppercase font-semibold">Team Name (Required)</label>
                       <input 
                         required 
-                        type={showLeadPassword ? 'text' : 'password'} 
-                        placeholder="Min 6 characters"
-                        value={unifiedForm.password}
-                        onChange={(e) => setUnifiedForm({ ...unifiedForm, password: e.target.value })}
-                        className="w-full bg-[#111115] border border-white/10 focus:border-red-500 rounded-lg pl-3 pr-10 py-2 text-sm text-white focus:outline-none" 
+                        type="text" 
+                        placeholder="e.g. Alpha Team"
+                        value={unifiedForm.teamName}
+                        onChange={(e) => setUnifiedForm({ ...unifiedForm, teamName: e.target.value })}
+                        className="w-full bg-[#111115] border border-white/10 focus:border-red-500 rounded-lg px-3 py-2 text-sm text-white focus:outline-none" 
                       />
-                      <button 
-                        type="button" 
-                        onClick={() => setShowLeadPassword(!showLeadPassword)}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white"
+                    </div>
+
+                    {/* Team Lead Name */}
+                    <div className="space-y-1">
+                      <label className="text-[10px] text-gray-400 uppercase font-semibold">Team Lead Name (Required)</label>
+                      <input 
+                        required 
+                        type="text" 
+                        placeholder="e.g. David Miller"
+                        value={unifiedForm.leadName}
+                        onChange={(e) => setUnifiedForm({ ...unifiedForm, leadName: e.target.value })}
+                        className="w-full bg-[#111115] border border-white/10 focus:border-red-500 rounded-lg px-3 py-2 text-sm text-white focus:outline-none" 
+                      />
+                    </div>
+
+                    {/* Department Dropdown */}
+                    <div className="space-y-1">
+                      <label className="text-[10px] text-gray-400 uppercase font-semibold">Department (Required)</label>
+                      <select 
+                        required 
+                        value={unifiedForm.department}
+                        onChange={(e) => setUnifiedForm({ ...unifiedForm, department: e.target.value })}
+                        className="w-full bg-[#111115] border border-white/10 focus:border-red-500 rounded-lg px-3 py-2.5 text-sm text-white focus:outline-none"
                       >
-                        {showLeadPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                        <option value="">Select Department</option>
+                        <option value="Software Development">Software Development</option>
+                        <option value="Quality Assurance (QA)">Quality Assurance (QA)</option>
+                        <option value="DevOps & Cloud">DevOps & Cloud</option>
+                        <option value="UI/UX Design">UI/UX Design</option>
+                        <option value="Data Science & AI/ML">Data Science & AI/ML</option>
+                        <option value="Cyber Security">Cyber Security</option>
+                        <option value="Database Administration (DBA)">Database Administration (DBA)</option>
+                        <option value="IT Support">IT Support</option>
+                        <option value="Project Management (PMO)">Project Management (PMO)</option>
+                        <option value="Business Analysis (BA)">Business Analysis (BA)</option>
+                      </select>
+                    </div>
+
+                    {/* Login ID / Email */}
+                    <div className="space-y-1">
+                      <label className="text-[10px] text-gray-400 uppercase font-semibold">Login ID (Email ID - Required)</label>
+                      <input 
+                        required 
+                        type="email" 
+                        placeholder="e.g. lead@gmail.com"
+                        value={unifiedForm.loginId}
+                        onChange={(e) => setUnifiedForm({ ...unifiedForm, loginId: e.target.value })}
+                        className="w-full bg-[#111115] border border-white/10 focus:border-red-500 rounded-lg px-3 py-2 text-sm text-white focus:outline-none" 
+                      />
+                    </div>
+
+                    {/* Password with Eye icon toggle */}
+                    <div className="space-y-1">
+                      <label className="text-[10px] text-gray-400 uppercase font-semibold">Password (Required)</label>
+                      <div className="relative">
+                        <input 
+                          required 
+                          type={showLeadPassword ? 'text' : 'password'} 
+                          placeholder="Min 6 characters"
+                          value={unifiedForm.password}
+                          onChange={(e) => setUnifiedForm({ ...unifiedForm, password: e.target.value })}
+                          className="w-full bg-[#111115] border border-white/10 focus:border-red-500 rounded-lg pl-3 pr-10 py-2 text-sm text-white focus:outline-none" 
+                        />
+                        <button 
+                          type="button" 
+                          onClick={() => setShowLeadPassword(!showLeadPassword)}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white"
+                        >
+                          {showLeadPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-3 pt-2">
+                      <button 
+                        type="button"
+                        onClick={() => setShowLeadRegisterModal(false)}
+                        className="flex-1 py-2.5 bg-white/5 hover:bg-white/10 text-white rounded-lg text-xs font-semibold border border-white/10"
+                      >
+                        Cancel
+                      </button>
+                      <button type="submit" className="flex-1 py-2.5 bg-red-600 hover:bg-red-500 text-white rounded-lg text-xs font-bold transition-all">
+                        Register Team & Lead
                       </button>
                     </div>
-                  </div>
+                  </form>
 
-                  <button type="submit" className="w-full py-2.5 bg-red-600 hover:bg-red-500 text-white rounded-lg text-sm font-bold transition-all">
-                    Register Team & Lead
-                  </button>
-                </form>
-
-                {generatedLead && (
-                  <div className="p-4 bg-emerald-500/10 border border-emerald-500/30 rounded-xl space-y-2 text-white">
-                    <div className="flex items-center gap-2 text-emerald-400 font-bold text-xs uppercase tracking-wider">
-                      <CheckCircle size={14} /> Team & Lead Created
+                  {generatedLead && (
+                    <div className="p-4 bg-emerald-500/10 border border-emerald-500/30 rounded-xl space-y-2 text-white">
+                      <div className="flex items-center gap-2 text-emerald-400 font-bold text-xs uppercase tracking-wider">
+                        <CheckCircle size={14} /> Team & Lead Created
+                      </div>
+                      <div className="text-xs space-y-1 text-gray-300">
+                        <div>Registration ID: <span className="font-mono text-purple-400 font-bold">{generatedLead.team_lead_id}</span></div>
+                        <div>Team Name: <span className="font-semibold text-white">{generatedLead.team_name}</span></div>
+                        <div>Lead Name: <span className="text-white">{generatedLead.full_name}</span></div>
+                        <div>Login ID: <span className="text-white font-mono">{generatedLead.login_id}</span></div>
+                      </div>
                     </div>
-                    <div className="text-xs space-y-1 text-gray-300">
-                      <div>Registration ID: <span className="font-mono text-purple-400 font-bold">{generatedLead.team_lead_id}</span></div>
-                      <div>Team Name: <span className="font-semibold text-white">{generatedLead.team_name}</span></div>
-                      <div>Lead Name: <span className="text-white">{generatedLead.full_name}</span></div>
-                      <div>Login ID: <span className="text-white font-mono">{generatedLead.login_id}</span></div>
-                    </div>
-                  </div>
-                )}
+                  )}
+                </div>
               </div>
-            </div>
+            )}
           </div>
         )}
 
@@ -1825,11 +1877,62 @@ export default function HRDashboard() {
         )}
 
         {/* Tab 9: File Upload & Manager */}
+        {/* Tab 10: Files & Document Center */}
         {activeTab === 'files' && (
           <div className="space-y-6">
             <div>
               <h1 className="text-3xl font-extrabold text-white">Files & Document Center</h1>
               <p className="text-gray-400 text-sm mt-1">Upload company assets, user documentation, and project attachment files securely to Cloudinary.</p>
+            </div>
+
+            {/* Team Workspace Folders Grid */}
+            <div className="space-y-4">
+              <h2 className="text-lg font-bold text-white flex items-center gap-2">
+                <Folder className="text-red-500" size={18} />
+                <span>My Team Workspace Folders</span>
+                <span className="text-xs bg-red-500/10 text-red-400 px-2.5 py-0.5 rounded-full font-bold">
+                  {teams.length} Folders
+                </span>
+              </h2>
+              {teams.length === 0 ? (
+                <div className="glass p-6 rounded-2xl text-center text-gray-500 text-sm border border-white/5">
+                  No team folders created yet. When you register a Team & Team Lead, a dedicated folder will appear here automatically.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  {teams.map((team) => (
+                    <div key={team.id} className="glass p-5 rounded-2xl border border-white/10 hover:border-red-500/30 transition-all space-y-3 group">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-3">
+                          <div className="w-10 h-10 rounded-xl bg-red-600/10 border border-red-500/30 flex items-center justify-center text-red-500 group-hover:scale-110 transition-transform">
+                            <Folder size={20} />
+                          </div>
+                          <div>
+                            <h4 className="font-bold text-white text-sm">{team.name}</h4>
+                            <p className="text-[10px] text-purple-400 font-mono font-bold">
+                              {team.lead_id || 'TL Workspace'}
+                            </p>
+                          </div>
+                        </div>
+                        <span className="text-[10px] bg-white/5 text-gray-300 border border-white/10 px-2 py-0.5 rounded-full">
+                          {team.department_name || 'Department'}
+                        </span>
+                      </div>
+
+                      <div className="text-xs text-gray-400 border-t border-white/5 pt-3 space-y-1">
+                        <div className="flex justify-between">
+                          <span>Team Lead:</span>
+                          <span className="text-white font-medium">{team.lead_full_name || 'Assigned Lead'}</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span>Managed By:</span>
+                          <span className="text-emerald-400 font-semibold">{user?.name || 'HR Admin'}</span>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">

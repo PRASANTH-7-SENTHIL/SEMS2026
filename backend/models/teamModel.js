@@ -26,7 +26,7 @@ const TeamModel = {
       const email = String(createdByHr.email || createdByHr || '');
       const hrId = String(createdByHr.hr_id || createdByHr.id || createdByHr || '');
       const name = String(createdByHr.name || createdByHr || '');
-      sql += ' WHERE (t.created_by_hr IS NULL OR LOWER(t.created_by_hr) = "hr admin" OR LOWER(t.created_by_hr) = LOWER(?) OR LOWER(t.created_by_hr) = LOWER(?) OR LOWER(t.created_by_hr) = LOWER(?))';
+      sql += ' WHERE (t.created_by_hr IS NULL OR LOWER(t.created_by_hr) = "hr admin" OR LOWER(t.created_by_hr) = "system" OR LOWER(t.created_by_hr) = LOWER(?) OR LOWER(t.created_by_hr) = LOWER(?) OR LOWER(t.created_by_hr) = LOWER(?))';
       params.push(email, hrId, name);
     }
     sql += ' ORDER BY t.team_id ASC';

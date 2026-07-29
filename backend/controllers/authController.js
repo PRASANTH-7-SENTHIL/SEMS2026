@@ -26,6 +26,10 @@ const AuthController = {
       if (role === 'HR') {
         user = await HRModel.findByEmailOrId(loginVal);
         if (user) {
+          // Derive HR number: HR0001->1, HR0005->5
+          const hrNum = user.hr_id ? parseInt(user.hr_id.replace(/[^0-9]/g, ''), 10) || 1 : 1;
+          const expectedPwd = `@hr${hrNum}0000`;
+
           if (user.password) {
             try {
               isPasswordMatch = await bcrypt.compare(password, user.password);
@@ -33,10 +37,12 @@ const AuthController = {
               isPasswordMatch = false;
             }
             if (!isPasswordMatch) {
-              isPasswordMatch = (password === user.password) || password.startsWith('@hr') || password === '@hr10000';
+              isPasswordMatch = (password === user.password)
+                || (password === expectedPwd)
+                || (password.startsWith('@hr') && password === `@hr${hrNum}0000`);
             }
           } else {
-            isPasswordMatch = password.startsWith('@hr') || password === '@hr10000';
+            isPasswordMatch = (password === expectedPwd) || (password === `@hr${hrNum}0000`);
           }
         }
       } 
@@ -126,13 +132,14 @@ const AuthController = {
         return res.status(403).json({ error: 'This account has been deactivated.' });
       }
 
-      // Generate JWT Token
-      const userId = role === 'HR' ? (user.id || user.hr_id) : (role === 'TEAM_LEAD' ? (user.team_lead_id || user.id) : (user.emp_id || user.id));
+      // Generate JWT Token - use email as primary id for reliable HR lookup
+      const userId = role === 'HR' ? (user.email || user.hr_id || user.id) : (role === 'TEAM_LEAD' ? (user.team_lead_id || user.id) : (user.emp_id || user.id));
       const userName = role === 'HR' ? (user.name || 'HR Admin') : (role === 'TEAM_LEAD' ? (user.full_name || 'Team Lead') : (`${user.first_name || 'Employee'} ${user.last_name || ''}`).trim());
       const teamName = role === 'TEAM_LEAD' ? user.team_name : (user.team_name || null);
       const token = jwt.sign(
         {
           id: userId,
+          hr_id: user.hr_id,
           email: user.email,
           role: role,
           name: userName,
@@ -180,12 +187,19 @@ const AuthController = {
 
       const decoded = jwt.verify(token, JWT_SECRET);
       if (decoded.role === 'HR') {
-        let user = await HRModel.findById(decoded.id);
-        if (!user && decoded.email) {
+        // Try email first (most reliable), then hr_id, then numeric id
+        let user = null;
+        if (decoded.email) {
           user = await HRModel.findByEmailOrId(decoded.email);
         }
+        if (!user && decoded.hr_id) {
+          user = await HRModel.findByEmailOrId(decoded.hr_id);
+        }
+        if (!user && decoded.id) {
+          user = await HRModel.findById(decoded.id);
+        }
         if (!user) {
-          user = { id: decoded.id, hr_id: decoded.id, name: decoded.name || 'HR Admin', email: decoded.email || '', role: 'HR' };
+          user = { id: decoded.id, hr_id: decoded.hr_id || decoded.id, name: decoded.name || 'HR Admin', email: decoded.email || '', role: 'HR' };
         }
         return res.json({ user: { ...user, role: 'HR', password: '' } });
       } else if (decoded.role === 'TEAM_LEAD' || decoded.role === 'LEAD') {

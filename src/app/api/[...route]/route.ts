@@ -223,8 +223,11 @@ async function handleApiRequest(req: NextRequest) {
     }
     if (cleanPath.startsWith('/api/team-leads') && method === 'DELETE') {
       const parts = cleanPath.split('/');
-      const id = parts[parts.length - 1] || queryObj.id;
-      await LeadModel.deleteByTeamLeadId(id);
+      const lastPart = parts[parts.length - 1];
+      const id = (lastPart && lastPart !== 'team-leads') ? lastPart : (queryObj.id || reqObj.params?.id);
+      if (id) {
+        await LeadModel.deleteByTeamLeadId(id);
+      }
       return NextResponse.json({ message: 'Team Lead deleted successfully' });
     }
 

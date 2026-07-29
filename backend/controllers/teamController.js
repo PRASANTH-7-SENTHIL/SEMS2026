@@ -28,25 +28,51 @@ const TeamController = {
         return res.status(400).json({ error: 'Password and Confirm Password must match.' });
       }
 
-      // 3. Validate Team Name uniqueness
-      const existingTeam = await TeamModel.findByName(team_name);
-      if (existingTeam) {
-        return res.status(400).json({ error: 'Team Name already exists. Please choose a unique name.' });
+      // Check if Team Lead or Email exists
+      let existingLead = await LeadModel.findByLoginId(login_id);
+      if (!existingLead && email) {
+        existingLead = await LeadModel.findByEmail(email);
       }
 
-      // 4. Validate Team Lead Login ID uniqueness
-      const existingLogin = await LeadModel.findByLoginId(login_id);
-      if (existingLogin) {
-        return res.status(400).json({ error: 'Team Lead Login ID already exists. Please choose a unique login ID.' });
+      const createdByHr = req.user?.email || req.user?.hr_id || req.user?.name || req.body.created_by_hr || 'HR Admin';
+      const passwordHash = await bcrypt.hash(password, 10);
+
+      // Auto check/insert department
+      const db = require('../config/db');
+      const deptCheck = await db.query('SELECT * FROM departments WHERE LOWER(name) = LOWER(?)', [department]);
+      if (deptCheck.rows.length === 0) {
+        await db.query('INSERT INTO departments (name, description) VALUES (?, ?)', [
+          department,
+          `${department} department operations across Innovtrix.`
+        ]);
       }
 
-      // 5. Validate Email uniqueness
-      const existingEmail = await LeadModel.findByEmail(email);
-      if (existingEmail) {
-        return res.status(400).json({ error: 'Team Lead Email already exists. Please choose a unique email.' });
+      let team = await TeamModel.findByName(team_name);
+      if (!team) {
+        team = await TeamModel.create(
+          team_name,
+          department,
+          `Team managed by Lead ${full_name}`,
+          createdByHr
+        );
       }
 
-      // 6. Generate Team Lead ID (TL0001, TL0002, etc.)
+      if (existingLead) {
+        // Update existing lead credentials & team assignment
+        await LeadModel.updatePassword(existingLead.id, passwordHash);
+        existingLead.team_name = team_name;
+        existingLead.full_name = full_name;
+        existingLead.password = password;
+        existingLead.created_by_hr = createdByHr;
+
+        return res.status(200).json({
+          message: 'Team Lead account updated successfully.',
+          team,
+          teamLead: existingLead
+        });
+      }
+
+      // Generate unique Team Lead ID (TL0001, TL0002, etc.)
       const allLeads = await LeadModel.getAll();
       let nextNum = 1;
       if (allLeads.length > 0) {
@@ -60,21 +86,7 @@ const TeamController = {
       }
       const teamLeadId = `TL${String(nextNum).padStart(4, '0')}`;
 
-      // 7. Hash Password
-      const passwordHash = await bcrypt.hash(password, 10);
-
-      // Auto check/insert department
-      const db = require('../config/db');
-      const deptCheck = await db.query('SELECT * FROM departments WHERE LOWER(name) = LOWER(?)', [department]);
-      if (deptCheck.rows.length === 0) {
-        await db.query('INSERT INTO departments (name, description) VALUES (?, ?)', [
-          department,
-          `${department} department operations across Innovtrix.`
-        ]);
-      }
-
-      // 8. Save Team Lead credentials
-      const createdByHr = req.user?.email || req.user?.hr_id || req.user?.name || 'HR Admin';
+      // Save new Team Lead credentials
       const teamLead = await LeadModel.create(
         teamLeadId,
         team_name,
@@ -86,14 +98,7 @@ const TeamController = {
         status || 'Active',
         createdByHr
       );
-
-      // 9. Save Team details
-      const team = await TeamModel.create(
-        team_name,
-        department,
-        `Team managed by Lead ${full_name}`,
-        createdByHr
-      );
+      teamLead.password = password;
 
       return res.status(201).json({
         message: 'Team and Team Lead account created successfully.',

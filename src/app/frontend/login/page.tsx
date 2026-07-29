@@ -52,7 +52,20 @@ function LoginContent() {
 
       // Redirect to correct dashboard
       if (role === 'HR') {
-        router.push('/hr_dashboard');
+        const userEmail = String(data.user?.email || email || '').toLowerCase();
+        if (userEmail.includes('hr1')) {
+          router.push('/hr1_dashboard');
+        } else if (userEmail.includes('hr2')) {
+          router.push('/hr2_dashboard');
+        } else if (userEmail.includes('hr3')) {
+          router.push('/hr3_dashboard');
+        } else if (userEmail.includes('hr4')) {
+          router.push('/hr4_dashboard');
+        } else if (userEmail.includes('hr5')) {
+          router.push('/hr5_dashboard');
+        } else {
+          router.push('/hr_dashboard');
+        }
       } else if (role === 'LEAD') {
         router.push('/team_lead_dashboard');
       } else {
