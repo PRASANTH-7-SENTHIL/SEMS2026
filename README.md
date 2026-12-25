@@ -50,6 +50,18 @@ A full-stack, multi-tenant **HRIS & Workforce Management Platform** built with *
 
 ---
 
+## Example Test Login
+
+Use the **HR Admin** tab on `/frontend/login` (email-only login):
+
+| Role | Email ID | Password |
+| :--- | :--- | :--- |
+| **HR Admin** | `hr2@gmail.com` | `@hr20000` |
+
+> From the HR Admin dashboard, you can create Departments, Teams, and Team Lead accounts — and Team Leads can then create Employee accounts under their own team.
+
+---
+
 ## Architecture Overview
 
 ```text
