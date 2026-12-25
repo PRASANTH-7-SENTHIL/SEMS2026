@@ -64,6 +64,8 @@ export default function LandingPage() {
   const [applyForm, setApplyForm] = useState({ name: '', email: '', resume: '' });
   const [applied, setApplied] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [inquiryForm, setInquiryForm] = useState({ name: '', email: '', message: '' });
+  const [inquirySending, setInquirySending] = useState(false);
 
   useEffect(() => {
     fetch('/api/company')
@@ -477,23 +479,69 @@ export default function LandingPage() {
 
                 <div className="glass p-8 rounded-3xl space-y-4">
                   <h4 className="font-bold text-white text-lg">Send Direct Inquiry</h4>
-                  <form onSubmit={(e) => { e.preventDefault(); alert('Message sent successfully!'); }} className="space-y-4">
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      setInquirySending(true);
+                      try {
+                        const res = await fetch('/api/inquiries', {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify(inquiryForm),
+                        });
+                        const d = await res.json().catch(() => ({}));
+                        if (res.ok) {
+                          alert('Inquiry sent successfully! Our HR team will review it shortly.');
+                          setInquiryForm({ name: '', email: '', message: '' });
+                        } else {
+                          alert(d.error || 'Failed to send inquiry.');
+                        }
+                      } catch {
+                        alert('Network error. Please try again.');
+                      } finally {
+                        setInquirySending(false);
+                      }
+                    }}
+                    className="space-y-4"
+                  >
                     <div className="grid grid-cols-2 gap-4">
                       <div className="space-y-1">
                         <label className="text-[10px] text-gray-400 uppercase font-semibold">Your Name</label>
-                        <input required type="text" className="w-full bg-[#111115] border border-white/10 focus:border-red-500 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none" />
+                        <input
+                          required
+                          type="text"
+                          value={inquiryForm.name}
+                          onChange={(e) => setInquiryForm({ ...inquiryForm, name: e.target.value })}
+                          className="w-full bg-[#111115] border border-white/10 focus:border-red-500 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none"
+                        />
                       </div>
                       <div className="space-y-1">
                         <label className="text-[10px] text-gray-400 uppercase font-semibold">Your Email</label>
-                        <input required type="email" className="w-full bg-[#111115] border border-white/10 focus:border-red-500 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none" />
+                        <input
+                          required
+                          type="email"
+                          value={inquiryForm.email}
+                          onChange={(e) => setInquiryForm({ ...inquiryForm, email: e.target.value })}
+                          className="w-full bg-[#111115] border border-white/10 focus:border-red-500 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none"
+                        />
                       </div>
                     </div>
                     <div className="space-y-1">
                       <label className="text-[10px] text-gray-400 uppercase font-semibold">Message</label>
-                      <textarea required rows={3} className="w-full bg-[#111115] border border-white/10 focus:border-red-500 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none resize-none"></textarea>
+                      <textarea
+                        required
+                        rows={3}
+                        value={inquiryForm.message}
+                        onChange={(e) => setInquiryForm({ ...inquiryForm, message: e.target.value })}
+                        className="w-full bg-[#111115] border border-white/10 focus:border-red-500 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none resize-none"
+                      ></textarea>
                     </div>
-                    <button type="submit" className="w-full py-3 bg-red-600 hover:bg-red-500 text-white rounded-xl text-sm font-bold transition-all shadow-md shadow-red-600/20">
-                      Send Message
+                    <button
+                      type="submit"
+                      disabled={inquirySending}
+                      className="w-full py-3 bg-red-600 hover:bg-red-500 text-white rounded-xl text-sm font-bold transition-all shadow-md shadow-red-600/20 disabled:opacity-50"
+                    >
+                      {inquirySending ? 'Sending...' : 'Send Message'}
                     </button>
                   </form>
                 </div>

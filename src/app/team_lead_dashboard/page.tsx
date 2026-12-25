@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { 
   Building, Users, Briefcase, Award, FileText, Bot, LogOut, Plus, 
   Trash2, Edit3, ShieldAlert, Sparkles, Send, CheckCircle, BarChart3, 
-  TrendingUp, Calendar, Video, Clock, MessageSquare, AlertTriangle, HelpCircle
+  TrendingUp, Calendar, Video, Clock, MessageSquare, AlertTriangle, HelpCircle, KeyRound
 } from 'lucide-react';
 
 interface User {
@@ -26,19 +26,25 @@ export default function LeadDashboard() {
   const router = useRouter();
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<'overview' | 'employees' | 'tasks' | 'leaves' | 'attendance' | 'chat' | 'meetings' | 'burnout'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'employees' | 'tasks' | 'leaves' | 'attendance' | 'chat' | 'announcements' | 'meetings'>('overview');
 
   // Lists
   const [employees, setEmployees] = useState<any[]>([]);
   const [tasks, setTasks] = useState<any[]>([]);
   const [leaves, setLeaves] = useState<any[]>([]);
   const [attendance, setAttendance] = useState<any[]>([]);
+  const [announcements, setAnnouncements] = useState<any[]>([]);
   const [meetings, setMeetings] = useState<any[]>([]);
   const [chatMessages, setChatMessages] = useState<any[]>([]);
   
   // Forms
-  const [empForm, setEmpForm] = useState({ name: '', email: '', password: '' });
+  const [empForm, setEmpForm] = useState({ name: '', email: '', designation: '', password: '' });
   const [generatedEmp, setGeneratedEmp] = useState<any | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<any | null>(null);
+  const [confirmDeleteName, setConfirmDeleteName] = useState('');
+  const [resetTarget, setResetTarget] = useState<any | null>(null);
+  const [newEmpPassword, setNewEmpPassword] = useState('');
+  const [actionBusy, setActionBusy] = useState(false);
 
   const [taskForm, setTaskForm] = useState({ title: '', description: '', assigned_to: '', deadline: '' });
   const [reviewComment, setReviewComment] = useState('');
@@ -112,9 +118,14 @@ export default function LeadDashboard() {
       setLeaves(leavesData.leaves || []);
 
       // Fetch Attendance
-      const attRes = await fetch('/api/attendance');
-      const attData = await attRes.json();
+      const attRes = await fetch('/api/attendance', { credentials: 'include', cache: 'no-store' });
+      const attData = attRes.ok ? await attRes.json().catch(() => ({})) : {};
       setAttendance(attData.attendance || []);
+
+      // Fetch Announcements
+      const annRes = await fetch('/api/announcements', { credentials: 'include', cache: 'no-store' });
+      const annData = annRes.ok ? await annRes.json().catch(() => ({})) : {};
+      setAnnouncements(annData.announcements || []);
 
       // Fetch Chat
       await loadChatMessages();
@@ -134,13 +145,20 @@ export default function LeadDashboard() {
 
   const loadChatMessages = async () => {
     try {
-      const chatRes = await fetch('/api/chat');
-      const chatData = await chatRes.json();
+      const chatRes = await fetch('/api/chat', { credentials: 'include', cache: 'no-store' });
+      const chatData = chatRes.ok ? await chatRes.json().catch(() => ({})) : {};
       setChatMessages(chatData.messages || []);
     } catch (err) {
       console.error('Error polling chat:', err);
     }
   };
+
+  useEffect(() => {
+    if (activeTab !== 'chat') return;
+    loadChatMessages();
+    const interval = setInterval(loadChatMessages, 3000);
+    return () => clearInterval(interval);
+  }, [activeTab]);
 
   const handleLogout = async () => {
     await fetch('/api/auth/logout', { method: 'POST' });
@@ -165,10 +183,66 @@ export default function LeadDashboard() {
     const data = await res.json();
     if (res.ok) {
       setGeneratedEmp(data.generated);
-      setEmpForm({ name: '', email: '', password: '' });
+      setEmpForm({ name: '', email: '', designation: '', password: '' });
       loadDashboardData();
     } else {
       alert(data.error || 'Failed to create employee');
+    }
+  };
+
+  // Delete Employee Permanently (requires typing exact employee name)
+  const handleConfirmDeleteEmployee = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!deleteTarget) return;
+    const expectedName = `${deleteTarget.first_name || ''} ${deleteTarget.last_name || ''}`.trim();
+    if (confirmDeleteName.trim() !== expectedName) {
+      alert(`Please type "${expectedName}" exactly to confirm permanent deletion.`);
+      return;
+    }
+    setActionBusy(true);
+    try {
+      const empId = deleteTarget.emp_id || deleteTarget.employee_id;
+      const res = await fetch(`/api/employees/${empId}`, { method: 'DELETE' });
+      const data = await res.json();
+      if (!res.ok) {
+        alert(data.error || 'Failed to delete employee.');
+        return;
+      }
+      alert(data.message || `Deleted "${expectedName}" permanently.`);
+      setDeleteTarget(null);
+      setConfirmDeleteName('');
+      loadDashboardData();
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  // Reset Employee Password
+  const handleResetEmployeePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!resetTarget) return;
+    if (newEmpPassword.length < 6) {
+      alert('New password must be at least 6 characters long.');
+      return;
+    }
+    setActionBusy(true);
+    try {
+      const empId = resetTarget.emp_id || resetTarget.employee_id;
+      const res = await fetch(`/api/employees/${empId}/password`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: newEmpPassword }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        alert(data.error || 'Failed to reset password.');
+        return;
+      }
+      alert(data.message || `Password reset successfully for ${empId}.`);
+      setResetTarget(null);
+      setNewEmpPassword('');
+    } finally {
+      setActionBusy(false);
     }
   };
 
@@ -368,12 +442,12 @@ export default function LeadDashboard() {
               <MessageSquare size={18} /> Team Chat
             </button>
             <button
-              onClick={() => setActiveTab('burnout')}
-              className={`flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-all border border-red-500/10 ${
-                activeTab === 'burnout' ? 'bg-red-600 text-white' : 'text-red-500 hover:bg-red-500/5'
+              onClick={() => setActiveTab('announcements')}
+              className={`flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-all ${
+                activeTab === 'announcements' ? 'bg-red-600 text-white' : 'text-gray-400 hover:text-white hover:bg-white/5'
               }`}
             >
-              <Bot size={18} /> Burnout Detector
+              <Award size={18} /> Announcements
             </button>
           </nav>
         </div>
@@ -520,17 +594,27 @@ export default function LeadDashboard() {
                       <th className="px-6 py-4">Emp ID</th>
                       <th className="px-6 py-4">Name</th>
                       <th className="px-6 py-4">Designation</th>
-                      <th className="px-6 py-4">Remaining Leave</th>
+                      <th className="px-6 py-4">Total Leave Taken</th>
                       <th className="px-6 py-4">AI Recs</th>
+                      <th className="px-6 py-4 text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-white/5">
-                    {employees.map((emp) => (
+                    {employees.map((emp) => {
+                      const empFullName = `${emp.first_name || ''} ${emp.last_name || ''}`.trim();
+                      const totalLeaveTaken = leaves
+                        .filter((l) => (l.employee_id === emp.emp_id || l.employee_id === emp.employee_id) && String(l.status || '').toUpperCase() === 'APPROVED')
+                        .reduce((sum, l) => {
+                          if (!l.start_date || !l.end_date) return sum + 1;
+                          const diff = Math.floor((new Date(l.end_date).getTime() - new Date(l.start_date).getTime()) / (1000 * 60 * 60 * 24)) + 1;
+                          return sum + Math.max(1, diff);
+                        }, 0);
+                      return (
                       <tr key={emp.id} className="hover:bg-white/5 transition-colors">
                         <td className="px-6 py-4 font-bold text-white">{emp.emp_id}</td>
-                        <td className="px-6 py-4 text-white font-medium">{emp.first_name} {emp.last_name}</td>
+                        <td className="px-6 py-4 text-white font-medium">{empFullName}</td>
                         <td className="px-6 py-4">{emp.designation}</td>
-                        <td className="px-6 py-4">{emp.leave_balance} Days</td>
+                        <td className="px-6 py-4">{totalLeaveTaken} Days</td>
                         <td className="px-6 py-4">
                           <button 
                             onClick={() => fetchTaskAdvice(emp.id)}
@@ -539,8 +623,35 @@ export default function LeadDashboard() {
                             <Sparkles size={12} /> Suggest Task
                           </button>
                         </td>
+                        <td className="px-6 py-4 text-right">
+                          <div className="inline-flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setResetTarget(emp);
+                                setNewEmpPassword('');
+                              }}
+                              title="Reset Account Password"
+                              className="p-1.5 bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 rounded-lg text-xs inline-flex items-center gap-1 transition-colors"
+                            >
+                              <KeyRound size={12} /> Reset Password
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setDeleteTarget(emp);
+                                setConfirmDeleteName('');
+                              }}
+                              title={`Delete ${empFullName} Permanently`}
+                              className="p-1.5 bg-red-600/10 hover:bg-red-600/20 text-red-400 rounded-lg text-xs inline-flex items-center gap-1 transition-colors"
+                            >
+                              <Trash2 size={12} /> Delete
+                            </button>
+                          </div>
+                        </td>
                       </tr>
-                    ))}
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -580,6 +691,17 @@ export default function LeadDashboard() {
                       placeholder="e.g. john@gmail.com"
                       value={empForm.email}
                       onChange={(e) => setEmpForm({ ...empForm, email: e.target.value })}
+                      className="w-full bg-[#111115] border border-white/10 focus:border-red-500 rounded-lg px-3 py-2 text-sm text-white focus:outline-none" 
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[10px] text-gray-400 uppercase font-semibold">Designation (Required)</label>
+                    <input 
+                      required 
+                      type="text" 
+                      placeholder="e.g. Frontend Developer"
+                      value={empForm.designation}
+                      onChange={(e) => setEmpForm({ ...empForm, designation: e.target.value })}
                       className="w-full bg-[#111115] border border-white/10 focus:border-red-500 rounded-lg px-3 py-2 text-sm text-white focus:outline-none" 
                     />
                   </div>
@@ -677,8 +799,55 @@ export default function LeadDashboard() {
                     <div className="flex items-center justify-between text-xs text-gray-500 border-t border-white/5 pt-4">
                       <span>Assignee: {task.assignee_first_name} {task.assignee_last_name}</span>
                       <span>Progress: {task.progress}%</span>
-                      <span>Deadline: {new Date(task.deadline).toLocaleDateString()}</span>
+                      <span>Deadline: {task.deadline ? new Date(task.deadline).toLocaleDateString() : '—'}</span>
                     </div>
+
+                    <div className="mt-3 border-t border-white/5 pt-3 space-y-2">
+                      <div className="text-[10px] text-gray-400 uppercase font-semibold">Attached Files &amp; Photos</div>
+                      {Array.isArray(task.attachments) && task.attachments.filter(Boolean).length > 0 ? (
+                        <div className="flex flex-wrap gap-2">
+                          {task.attachments.filter(Boolean).map((f: any, idx: number) => {
+                            const isImg =
+                              String(f.mime_type || '').startsWith('image/') ||
+                              /\.(png|jpe?g|gif|webp|bmp)$/i.test(String(f.file_name || f.file_url || ''));
+                            return (
+                              <a
+                                key={f.id || idx}
+                                href={f.file_url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="flex items-center gap-2 p-2 bg-white/5 hover:bg-white/10 border border-white/10 rounded-lg text-xs text-red-400 hover:text-red-300 transition-colors"
+                              >
+                                {isImg && (
+                                  <img
+                                    src={f.file_url}
+                                    alt={f.file_name}
+                                    className="w-10 h-10 object-cover rounded border border-white/10"
+                                  />
+                                )}
+                                <span className="truncate max-w-[180px]">{f.file_name}</span>
+                              </a>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <p className="text-[11px] text-gray-500 italic">No files or photos attached yet.</p>
+                      )}
+                    </div>
+
+                    {Array.isArray(task.comments) && task.comments.filter(Boolean).length > 0 && (
+                      <div className="mt-3 border-t border-white/5 pt-3 space-y-2">
+                        <div className="text-[10px] text-gray-400 uppercase font-semibold">Employee Work Updates</div>
+                        <div className="space-y-1.5 max-h-32 overflow-y-auto pr-1">
+                          {task.comments.filter(Boolean).map((c: any, idx: number) => (
+                            <div key={c.id || idx} className="p-2 bg-white/5 rounded-lg border border-white/5 text-xs">
+                              <span className="font-bold text-white text-[10px]">{c.first_name || c.author || c.email || 'User'} ({c.role}): </span>
+                              <span className="text-gray-300">{c.comment}</span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>
@@ -750,8 +919,19 @@ export default function LeadDashboard() {
                   <div key={leave.id} className="glass p-6 rounded-2xl space-y-4">
                     <div className="flex items-start justify-between">
                       <div>
-                        <h4 className="font-bold text-white text-lg">{leave.first_name} {leave.last_name}</h4>
-                        <p className="text-xs text-gray-400 mt-1">{leave.type} leave requested: {new Date(leave.start_date).toLocaleDateString()} to {new Date(leave.end_date).toLocaleDateString()}</p>
+                        <h4 className="font-bold text-white text-lg">{leave.first_name} {leave.last_name} <span className="text-xs font-mono text-gray-500">({leave.employee_id})</span></h4>
+                        <p className="text-xs text-gray-400 mt-1">
+                          {leave.type} leave requested: {new Date(leave.start_date).toLocaleDateString()} to {new Date(leave.end_date).toLocaleDateString()}
+                          {leave.days ? ` (${leave.days} day${leave.days > 1 ? 's' : ''})` : ''}
+                        </p>
+                        <div className="mt-2 inline-flex flex-wrap items-center gap-2 text-[11px]">
+                          <span className="px-2.5 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-300 font-semibold">
+                            Already taken this month: {leave.monthly_leave_taken ?? 0} Day{(leave.monthly_leave_taken ?? 0) === 1 ? '' : 's'}
+                          </span>
+                          <span className="px-2.5 py-0.5 rounded-full bg-white/5 border border-white/10 text-gray-300">
+                            Total leave taken: {leave.total_leave_taken ?? 0} Day{(leave.total_leave_taken ?? 0) === 1 ? '' : 's'}
+                          </span>
+                        </div>
                         <p className="text-xs text-gray-300 font-serif italic mt-2">"{leave.reason}"</p>
                       </div>
                       <span className={`text-[10px] px-2.5 py-1 rounded-full font-bold uppercase ${
@@ -833,15 +1013,16 @@ export default function LeadDashboard() {
                         {new Date(log.date).toLocaleDateString()}
                       </td>
                       <td className="px-6 py-4 text-white font-medium">{log.first_name} {log.last_name}</td>
-                      <td className="px-6 py-4">{new Date(log.check_in).toLocaleTimeString()}</td>
-                      <td className="px-6 py-4">{log.check_out ? new Date(log.check_out).toLocaleTimeString() : 'N/A'}</td>
-                      <td className="px-6 py-4">{log.working_hours || '0.00'} hrs</td>
+                      <td className="px-6 py-4">{log.check_in ? new Date(log.check_in).toLocaleTimeString() : '—'}</td>
+                      <td className="px-6 py-4">{log.check_out ? new Date(log.check_out).toLocaleTimeString() : '—'}</td>
+                      <td className="px-6 py-4">{log.working_hours != null ? `${log.working_hours} hrs` : '0.00 hrs'}</td>
                       <td className="px-6 py-4">
                         <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold uppercase ${
-                          log.status === 'PRESENT' ? 'bg-emerald-500/10 text-emerald-400' :
+                          log.status === 'PRESENT' || log.status === 'ACTIVE' ? 'bg-emerald-500/10 text-emerald-400' :
+                          log.status === 'COMPLETED' ? 'bg-sky-500/10 text-sky-400' :
                           'bg-red-500/10 text-red-500'
                         }`}>
-                          {log.status}
+                          {log.status === 'LEAVE' ? 'LEAVE DAY' : log.status}
                         </span>
                       </td>
                     </tr>
@@ -955,42 +1136,180 @@ export default function LeadDashboard() {
           </div>
         )}
 
-        {/* Tab 8: Burnout Audit */}
-        {activeTab === 'burnout' && (
-          <div className="space-y-6">
-            <div className="flex justify-between items-center">
-              <div>
-                <h1 className="text-3xl font-extrabold text-white">AI Burnout Detector</h1>
-                <p className="text-gray-400 text-sm mt-1">Audit active task loads and login logs to prevent frontend team exhaustion.</p>
-              </div>
-              <button 
-                onClick={runBurnoutCheck}
-                disabled={aiBurnoutLoading}
-                className="py-2 px-4 bg-red-600 hover:bg-red-500 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 disabled:opacity-50"
-              >
-                <Sparkles size={14} /> {aiBurnoutLoading ? 'Auditing telemetry...' : 'Scan Team Telemetry'}
-              </button>
-            </div>
-
-            {aiBurnoutAdvice ? (
-              <div className="glass p-8 rounded-2xl border border-red-500/20 space-y-4">
-                <h3 className="text-xl font-bold text-white flex items-center gap-2">
-                  <Bot size={22} className="text-red-500" />
-                  Operational Exhaustion Report
-                </h3>
-                <pre className="text-xs text-gray-300 leading-relaxed font-sans whitespace-pre-wrap">{aiBurnoutAdvice}</pre>
-              </div>
-            ) : (
-              <div className="glass p-8 rounded-2xl text-center py-16 text-gray-500 space-y-2">
-                <Bot size={40} className="mx-auto text-gray-600 animate-bounce" />
-                <h3 className="font-bold text-white">Start Burnout Diagnostic</h3>
-                <p className="text-xs max-w-md mx-auto">This scanner aggregates average working hours, login timings, and active sprint backlogs to flags developers at risk.</p>
-              </div>
-            )}
+      {/* Announcements Tab */}
+      {activeTab === 'announcements' && (
+        <div className="space-y-6">
+          <div>
+            <h1 className="text-3xl font-extrabold text-white">Announcements</h1>
+            <p className="text-gray-400 text-sm mt-1">Company broadcasts and targeted messages from your HR administrator.</p>
           </div>
-        )}
+          {announcements.length === 0 ? (
+            <div className="glass p-12 rounded-2xl text-center text-gray-500 border border-white/5 text-sm">
+              No announcements available yet.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {announcements.map((a: any) => {
+                const isImg =
+                  String(a.mime_type || '').startsWith('image/') ||
+                  /\.(png|jpe?g|gif|webp|bmp)$/i.test(String(a.file_name || a.file_url || ''));
+                return (
+                  <div key={a.id} className="glass p-6 rounded-2xl space-y-4 border border-white/5">
+                    <div className="flex justify-between items-center text-xs text-gray-500 gap-2">
+                      <span className="bg-red-500/10 text-red-400 px-2.5 py-0.5 rounded-full font-bold uppercase text-[10px]">
+                        {a.target_label || a.target_role || 'ANNOUNCEMENT'}
+                      </span>
+                      <span>{new Date(a.created_at).toLocaleString()}</span>
+                    </div>
+                    <h3 className="text-lg font-bold text-white leading-snug">{a.title}</h3>
+                    <p className="text-sm text-gray-300 leading-relaxed whitespace-pre-wrap">{a.content}</p>
+                    {a.file_url && (
+                      <div className="pt-1">
+                        {isImg ? (
+                          <a href={a.file_url} target="_blank" rel="noreferrer">
+                            <img
+                              src={a.file_url}
+                              alt={a.file_name || 'Announcement image'}
+                              className="max-h-56 rounded-xl border border-white/10 object-contain bg-black/30"
+                            />
+                          </a>
+                        ) : (
+                          <a
+                            href={a.file_url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-xs text-red-400"
+                          >
+                            <FileText size={12} /> {a.file_name || 'Download File'}
+                          </a>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
 
       </main>
+
+      {/* Delete Employee Permanently Modal */}
+      {deleteTarget && (() => {
+        const expectedName = `${deleteTarget.first_name || ''} ${deleteTarget.last_name || ''}`.trim();
+        const matches = confirmDeleteName.trim() === expectedName;
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+            <form
+              onSubmit={handleConfirmDeleteEmployee}
+              className="w-full max-w-md rounded-2xl border border-red-500/30 bg-[#0d0f14] p-6 space-y-4 shadow-2xl"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h3 className="text-lg font-bold text-white flex items-center gap-2">
+                    <Trash2 size={18} className="text-red-500" />
+                    Delete Permanently (&ldquo;{expectedName}&rdquo;)
+                  </h3>
+                  <p className="text-xs text-gray-400 mt-1">
+                    This action permanently deletes <span className="text-white font-semibold">{deleteTarget.emp_id || deleteTarget.employee_id}</span> and cannot be undone.
+                  </p>
+                </div>
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-[11px] text-gray-400 uppercase font-semibold">
+                  Enter &ldquo;<span className="text-white">{expectedName}</span>&rdquo; to confirm delete
+                </label>
+                <input
+                  required
+                  autoFocus
+                  type="text"
+                  placeholder={expectedName}
+                  value={confirmDeleteName}
+                  onChange={(e) => setConfirmDeleteName(e.target.value)}
+                  className="w-full bg-[#111115] border border-white/10 focus:border-red-500 rounded-lg px-3 py-2 text-sm text-white focus:outline-none"
+                />
+              </div>
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDeleteTarget(null);
+                    setConfirmDeleteName('');
+                  }}
+                  className="px-4 py-2 rounded-lg bg-white/5 hover:bg-white/10 text-gray-300 text-xs font-semibold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={!matches || actionBusy}
+                  className="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-bold disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                  {actionBusy ? 'Deleting...' : 'Delete'}
+                </button>
+              </div>
+            </form>
+          </div>
+        );
+      })()}
+
+      {/* Reset Employee Password Modal */}
+      {resetTarget && (() => {
+        const empName = `${resetTarget.first_name || ''} ${resetTarget.last_name || ''}`.trim();
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+            <form
+              onSubmit={handleResetEmployeePassword}
+              className="w-full max-w-md rounded-2xl border border-amber-500/30 bg-[#0d0f14] p-6 space-y-4 shadow-2xl"
+            >
+              <div>
+                <h3 className="text-lg font-bold text-white flex items-center gap-2">
+                  <KeyRound size={18} className="text-amber-400" />
+                  Reset Account Password
+                </h3>
+                <p className="text-xs text-gray-400 mt-1">
+                  Set a new password for <span className="text-white font-semibold">{empName}</span> ({resetTarget.emp_id || resetTarget.employee_id}).
+                </p>
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-[11px] text-gray-400 uppercase font-semibold">
+                  New Password (min 6 characters)
+                </label>
+                <input
+                  required
+                  autoFocus
+                  minLength={6}
+                  type="password"
+                  placeholder="Enter new password"
+                  value={newEmpPassword}
+                  onChange={(e) => setNewEmpPassword(e.target.value)}
+                  className="w-full bg-[#111115] border border-white/10 focus:border-amber-500 rounded-lg px-3 py-2 text-sm text-white focus:outline-none"
+                />
+              </div>
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setResetTarget(null);
+                    setNewEmpPassword('');
+                  }}
+                  className="px-4 py-2 rounded-lg bg-white/5 hover:bg-white/10 text-gray-300 text-xs font-semibold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={newEmpPassword.length < 6 || actionBusy}
+                  className="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-black text-xs font-bold disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                  {actionBusy ? 'Updating...' : 'Reset Password'}
+                </button>
+              </div>
+            </form>
+          </div>
+        );
+      })()}
     </div>
   );
 }

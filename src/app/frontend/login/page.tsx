@@ -172,7 +172,7 @@ function LoginContent() {
           <form onSubmit={handleSubmit} className="space-y-5">
             <div className="space-y-1.5">
               <label className="text-[10px] text-gray-400 uppercase font-semibold tracking-wider">
-                Login ID / Email / Registration ID
+                Email ID
               </label>
               <div className="relative">
                 <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-gray-400">
@@ -180,7 +180,8 @@ function LoginContent() {
                 </div>
                 <input
                   required
-                  type="text"
+                  type="email"
+                  placeholder="Enter your registered email ID"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   className="w-full bg-[#111115] border border-white/10 focus:border-red-500 rounded-xl pl-10 pr-3 py-3 text-sm text-white focus:outline-none focus:ring-1 focus:ring-red-500 transition-all font-mono"
@@ -232,15 +233,6 @@ function LoginContent() {
             </button>
           </form>
 
-          {/* Quick Demo Credentials Reminder */}
-          <div className="p-3 bg-white/5 border border-white/5 rounded-2xl space-y-1 text-[11px] text-gray-400">
-            <div className="font-bold text-gray-300 flex items-center gap-1.5">
-              <KeyRound size={12} className="text-red-400" /> Demo Credentials:
-            </div>
-            {role === 'HR' && <div>• Email: <span className="text-white font-mono">hr1@gmail.com</span> | Password: <span className="text-white font-mono">@hr10000</span></div>}
-            {role === 'LEAD' && <div>• Use Team Lead ID (e.g. <span className="text-purple-400 font-mono">TL0001</span>) created by HR</div>}
-            {role === 'EMPLOYEE' && <div>• Use Employee ID (e.g. <span className="text-purple-400 font-mono">EMP0001</span>) created by Team Lead</div>}
-          </div>
         </div>
       </div>
 

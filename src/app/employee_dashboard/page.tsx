@@ -28,7 +28,7 @@ export default function EmployeeDashboard() {
   const router = useRouter();
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<'overview' | 'tasks' | 'leaves' | 'chat' | 'news' | 'performance' | 'reports'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'tasks' | 'leaves' | 'chat' | 'news' | 'reports'>('overview');
 
   // Lists
   const [tasks, setTasks] = useState<any[]>([]);
@@ -160,6 +160,13 @@ export default function EmployeeDashboard() {
     localStorage.removeItem('sems_user');
     router.push('/frontend/login?role=EMPLOYEE');
   };
+
+  useEffect(() => {
+    if (activeTab !== 'chat') return;
+    loadChatMessages();
+    const interval = setInterval(loadChatMessages, 3000);
+    return () => clearInterval(interval);
+  }, [activeTab]);
 
   // Check In / Check Out trigger
   const triggerAttendanceAction = async () => {
@@ -294,10 +301,12 @@ export default function EmployeeDashboard() {
 
     if (res.ok) {
       const data = await res.json();
-      setSelectedTask((prev: any) => ({
-        ...prev,
-        comments: [...(prev.comments || []), data.comment],
-      }));
+      if (data.comment) {
+        setSelectedTask((prev: any) => ({
+          ...prev,
+          comments: [...(prev.comments || []).filter(Boolean), data.comment],
+        }));
+      }
       setTaskComment('');
       loadEmployeeData();
     }
@@ -309,28 +318,43 @@ export default function EmployeeDashboard() {
     if (!selectedTask || !taskFile) return;
 
     setUploadingFile(true);
-    const formData = new FormData();
-    formData.append('taskId', selectedTask.id.toString());
-    formData.append('file', taskFile);
+    try {
+      const dataUri = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = () => reject(new Error('Failed to read selected file.'));
+        reader.readAsDataURL(taskFile);
+      });
 
-    const res = await fetch('/api/tasks/files', {
-      method: 'POST',
-      body: formData,
-    });
+      const res = await fetch('/api/tasks/files', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          taskId: selectedTask.id,
+          fileName: taskFile.name,
+          mimeType: taskFile.type || 'application/octet-stream',
+          dataUri,
+        }),
+      });
 
-    if (res.ok) {
-      const data = await res.json();
-      setSelectedTask((prev: any) => ({
-        ...prev,
-        attachments: [data.file, ...(prev.attachments || [])],
-      }));
-      setTaskFile(null);
-      loadEmployeeData();
-      alert('File attached successfully.');
-    } else {
-      alert('Failed to upload file attachment.');
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.file) {
+        setSelectedTask((prev: any) => ({
+          ...prev,
+          attachments: [data.file, ...(prev.attachments || []).filter(Boolean)],
+        }));
+        setTaskFile(null);
+        loadEmployeeData();
+        alert('File attached successfully.');
+      } else {
+        alert(data.error || 'Failed to upload file attachment.');
+      }
+    } catch (err: any) {
+      alert(err.message || 'Failed to upload file attachment.');
+    } finally {
+      setUploadingFile(false);
     }
-    setUploadingFile(false);
   };
 
   // AI Performance Evaluation
@@ -422,20 +446,12 @@ export default function EmployeeDashboard() {
               <Award size={18} /> News & Alerts
             </button>
             <button
-              onClick={() => setActiveTab('performance')}
-              className={`flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-all border border-red-500/10 ${
-                activeTab === 'performance' ? 'bg-red-600 text-white' : 'text-red-500 hover:bg-red-500/5'
-              }`}
-            >
-              <Bot size={18} /> AI Advisor
-            </button>
-            <button
               onClick={() => setActiveTab('reports')}
               className={`flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-all ${
                 activeTab === 'reports' ? 'bg-red-600 text-white' : 'text-gray-400 hover:text-white hover:bg-white/5'
               }`}
             >
-              <FileText size={18} /> My Logs
+              <FileText size={18} /> My Attendance
             </button>
           </nav>
         </div>
@@ -478,7 +494,7 @@ export default function EmployeeDashboard() {
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
               <div>
                 <h1 className="text-3xl font-extrabold text-white">
-                  Welcome Back, {user?.employeeDetails?.first_name}!
+                  Welcome Back, {user?.employeeDetails?.first_name || (user as any)?.first_name || (user as any)?.full_name || 'Employee'}!
                 </h1>
                 <p className="text-gray-400 text-sm mt-1">Check today's shift log and update your active deliverables.</p>
               </div>
@@ -515,8 +531,21 @@ export default function EmployeeDashboard() {
                 <div className="text-3xl font-extrabold text-white mt-1">{completedTasks.length}</div>
               </div>
               <div className="glass p-6 rounded-2xl">
-                <span className="text-xs text-gray-400 uppercase font-medium">Leave Balance</span>
-                <div className="text-3xl font-extrabold text-white mt-1">{user?.employeeDetails?.leave_balance} Days</div>
+                <span className="text-xs text-gray-400 uppercase font-medium">Leave Taken This Month</span>
+                <div className="text-3xl font-extrabold text-white mt-1">
+                  {(() => {
+                    const currentMonth = new Date().toISOString().slice(0, 7);
+                    const days = leaves
+                      .filter((l: any) => String(l.status || '').toUpperCase() === 'APPROVED' && String(l.start_date || '').slice(0, 7) === currentMonth)
+                      .reduce((sum: number, l: any) => {
+                        if (typeof l.days === 'number') return sum + l.days;
+                        if (!l.start_date || !l.end_date) return sum + 1;
+                        const diff = Math.floor((new Date(l.end_date).getTime() - new Date(l.start_date).getTime()) / (1000 * 60 * 60 * 24)) + 1;
+                        return sum + Math.max(1, diff);
+                      }, 0);
+                    return `${days} ${days === 1 ? 'Day' : 'Days'}`;
+                  })()}
+                </div>
               </div>
               <div className="glass p-6 rounded-2xl border-emerald-500/20">
                 <span className="text-emerald-400 text-xs uppercase font-medium">Shift Status</span>
@@ -691,9 +720,9 @@ export default function EmployeeDashboard() {
                     <label className="text-[10px] text-gray-400 uppercase font-semibold">Sprint Sync Comments</label>
                     
                     <div className="space-y-2 max-h-[120px] overflow-y-auto pr-1 text-xs">
-                      {selectedTask.comments?.map((c: any) => (
-                        <div key={c.id} className="p-2 bg-white/5 rounded-lg border border-white/5">
-                          <div className="font-bold text-white text-[10px]">{c.first_name || c.email} ({c.role}):</div>
+                      {(selectedTask.comments || []).filter(Boolean).map((c: any, idx: number) => (
+                        <div key={c.id || idx} className="p-2 bg-white/5 rounded-lg border border-white/5">
+                          <div className="font-bold text-white text-[10px]">{c.first_name || c.author || c.email || 'User'} ({c.role}):</div>
                           <div className="text-gray-400 mt-0.5">{c.comment}</div>
                         </div>
                       ))}
@@ -865,106 +894,197 @@ export default function EmployeeDashboard() {
           <div className="space-y-6">
             <h1 className="text-3xl font-extrabold text-white">Company Announcements</h1>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {announcements.map((a) => (
-                <div key={a.id} className="glass p-6 rounded-2xl space-y-4 border border-white/5 relative overflow-hidden">
-                  <div className="absolute top-0 right-0 w-24 h-24 bg-red-600/5 rounded-full filter blur-xl"></div>
-                  <div className="flex justify-between items-center text-xs text-gray-500">
-                    <span className="bg-red-500/10 text-red-400 px-2 py-0.5 rounded-full font-bold">ANNOUNCEMENT</span>
-                    <span>{new Date(a.created_at).toLocaleDateString()}</span>
+              {announcements.length === 0 ? (
+                <div className="md:col-span-2 glass p-10 rounded-2xl text-center text-gray-500 border border-white/5 text-sm">
+                  No announcements posted yet.
+                </div>
+              ) : (
+                announcements.map((a) => {
+                  const isImg =
+                    String(a.mime_type || '').startsWith('image/') ||
+                    /\.(png|jpe?g|gif|webp|bmp)$/i.test(String(a.file_name || a.file_url || ''));
+                  return (
+                    <div key={a.id} className="glass p-6 rounded-2xl space-y-4 border border-white/5 relative overflow-hidden">
+                      <div className="absolute top-0 right-0 w-24 h-24 bg-red-600/5 rounded-full filter blur-xl"></div>
+                      <div className="flex justify-between items-center text-xs text-gray-500">
+                        <span className="bg-red-500/10 text-red-400 px-2 py-0.5 rounded-full font-bold uppercase">
+                          {a.target_label || a.target_role || 'ANNOUNCEMENT'}
+                        </span>
+                        <span>{new Date(a.created_at).toLocaleDateString()}</span>
+                      </div>
+                      <h3 className="text-lg font-bold text-white leading-snug">{a.title}</h3>
+                      <p className="text-sm text-gray-300 leading-relaxed whitespace-pre-wrap">{a.content}</p>
+                      {a.file_url && (
+                        <div className="pt-1">
+                          {isImg ? (
+                            <a href={a.file_url} target="_blank" rel="noreferrer">
+                              <img
+                                src={a.file_url}
+                                alt={a.file_name || 'Announcement image'}
+                                className="max-h-56 rounded-xl border border-white/10 object-contain bg-black/30"
+                              />
+                            </a>
+                          ) : (
+                            <a
+                              href={a.file_url}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-xs text-red-400"
+                            >
+                              <Paperclip size={12} /> {a.file_name || 'Download File'}
+                            </a>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Tab 7: My Attendance */}
+        {activeTab === 'reports' && (() => {
+          const todayStr = new Date().toISOString().slice(0, 10);
+          const todayRecord = attendance.find((a: any) => String(a.work_date || a.date || '').slice(0, 10) === todayStr && !a.is_leave_day);
+          const isActiveToday = Boolean(todayRecord && !todayRecord.check_out);
+          const isCompletedToday = Boolean(todayRecord && todayRecord.check_out);
+
+          const triggerActive = async () => {
+            const res = await fetch('/api/attendance', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ action: 'active' }),
+            });
+            const data = await res.json();
+            if (res.ok) {
+              alert(data.message || 'You are now Active.');
+              loadEmployeeData();
+            } else {
+              alert(data.error || 'Failed to mark Active.');
+            }
+          };
+
+          const triggerInactive = async () => {
+            const res = await fetch('/api/attendance', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ action: 'inactive' }),
+            });
+            const data = await res.json();
+            if (res.ok) {
+              alert(data.message || 'You are now Inactive.');
+              loadEmployeeData();
+            } else {
+              alert(data.error || 'Failed to turn Inactive.');
+            }
+          };
+
+          return (
+            <div className="space-y-6">
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                <div>
+                  <h1 className="text-3xl font-extrabold text-white">My Attendance</h1>
+                  <p className="text-gray-400 text-sm mt-1">
+                    Click <span className="text-emerald-400 font-semibold">Active</span> when starting work and <span className="text-amber-400 font-semibold">Inactive</span> when done. Days without clicking Active are counted as a Leave Day.
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={triggerActive}
+                    disabled={isActiveToday || isCompletedToday}
+                    className="py-2.5 px-6 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+                  >
+                    Active
+                  </button>
+                  <button
+                    type="button"
+                    onClick={triggerInactive}
+                    disabled={!isActiveToday}
+                    className="py-2.5 px-6 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-sm font-bold transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+                  >
+                    Inactive
+                  </button>
+                </div>
+              </div>
+
+              {/* Today Status Cards */}
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
+                <div className="glass p-6 rounded-2xl">
+                  <span className="text-xs text-gray-400 uppercase font-medium">Today&apos;s Status</span>
+                  <div className={`text-2xl font-extrabold mt-1 ${
+                    isActiveToday ? 'text-emerald-400' : isCompletedToday ? 'text-sky-400' : 'text-red-400'
+                  }`}>
+                    {isActiveToday ? 'ACTIVE' : isCompletedToday ? 'COMPLETED' : 'LEAVE DAY'}
                   </div>
-                  <h3 className="text-lg font-bold text-white leading-snug">{a.title}</h3>
-                  <p className="text-sm text-gray-400 leading-relaxed">{a.content}</p>
                 </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Tab 6: AI Performance Advisor */}
-        {activeTab === 'performance' && (
-          <div className="space-y-6">
-            <div className="flex justify-between items-center">
-              <div>
-                <h1 className="text-3xl font-extrabold text-white">AI Performance Advisor</h1>
-                <p className="text-gray-400 text-sm mt-1">Review personalized professional tips and task analysis reports.</p>
-              </div>
-              <button 
-                onClick={runPerformanceAudit}
-                disabled={aiPerfLoading}
-                className="py-2.5 px-4 bg-red-600 hover:bg-red-500 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 disabled:opacity-50"
-              >
-                <Sparkles size={14} /> {aiPerfLoading ? 'Compiling dashboard metrics...' : 'Generate Profile Analysis'}
-              </button>
-            </div>
-
-            {aiPerfAdvice ? (
-              <div className="glass p-8 rounded-2xl border border-red-500/20 space-y-4">
-                <h3 className="text-xl font-bold text-white flex items-center gap-2">
-                  <Bot size={22} className="text-red-500" />
-                  Your AI Performance Summary
-                </h3>
-                <pre className="text-xs text-gray-300 leading-relaxed font-sans whitespace-pre-wrap">{aiPerfAdvice}</pre>
-              </div>
-            ) : (
-              <div className="glass p-8 rounded-2xl text-center py-16 text-gray-500 space-y-2 border border-white/5">
-                <Bot size={40} className="mx-auto text-gray-600 animate-bounce" />
-                <h3 className="font-bold text-white">Compile Performance Data</h3>
-                <p className="text-xs max-w-md mx-auto">This aggregates your check-in timings, closed sprints, and uncompleted targets to give you smart productivity insights.</p>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Tab 7: My Logs */}
-        {activeTab === 'reports' && (
-          <div className="space-y-6">
-            <div>
-              <h1 className="text-3xl font-extrabold text-white">My Exportable Logs</h1>
-              <p className="text-gray-400 text-sm mt-1">Download CSV formats of your attendance, tasks, and leave categories.</p>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              <div className="glass p-6 rounded-2xl flex flex-col justify-between h-44 border border-white/5 hover:border-red-500/20 transition-all">
-                <div className="space-y-2">
-                  <h3 className="font-bold text-white text-lg">My Attendance</h3>
-                  <p className="text-xs text-gray-400">Total shift login dates, lateness logs, and calculated working hours.</p>
+                <div className="glass p-6 rounded-2xl">
+                  <span className="text-xs text-gray-400 uppercase font-medium">Check In Time</span>
+                  <div className="text-2xl font-extrabold text-white mt-1">
+                    {todayRecord?.check_in ? new Date(todayRecord.check_in).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—'}
+                  </div>
                 </div>
-                <button 
-                  onClick={() => triggerExport('attendance')}
-                  className="py-2.5 w-full bg-[#111115] hover:bg-white/5 text-white border border-white/10 rounded-xl text-xs font-bold transition-colors"
-                >
-                  Export CSV
-                </button>
+                <div className="glass p-6 rounded-2xl">
+                  <span className="text-xs text-gray-400 uppercase font-medium">Check Out Time</span>
+                  <div className="text-2xl font-extrabold text-white mt-1">
+                    {todayRecord?.check_out ? new Date(todayRecord.check_out).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—'}
+                  </div>
+                </div>
+                <div className="glass p-6 rounded-2xl">
+                  <span className="text-xs text-gray-400 uppercase font-medium">Hours Worked</span>
+                  <div className="text-2xl font-extrabold text-white mt-1">
+                    {todayRecord?.working_hours != null ? `${todayRecord.working_hours} hrs` : '0.00 hrs'}
+                  </div>
+                </div>
               </div>
 
-              <div className="glass p-6 rounded-2xl flex flex-col justify-between h-44 border border-white/5 hover:border-red-500/20 transition-all">
-                <div className="space-y-2">
-                  <h3 className="font-bold text-white text-lg">My Task History</h3>
-                  <p className="text-xs text-gray-400">Sprint titles, completion statuses, progress, and review dates.</p>
-                </div>
-                <button 
-                  onClick={() => triggerExport('task')}
-                  className="py-2.5 w-full bg-[#111115] hover:bg-white/5 text-white border border-white/10 rounded-xl text-xs font-bold transition-colors"
-                >
-                  Export CSV
-                </button>
-              </div>
-
-              <div className="glass p-6 rounded-2xl flex flex-col justify-between h-44 border border-white/5 hover:border-red-500/20 transition-all">
-                <div className="space-y-2">
-                  <h3 className="font-bold text-white text-lg">My Leaves</h3>
-                  <p className="text-xs text-gray-400">Submit requests, types, durations, approval logs, and balances.</p>
-                </div>
-                <button 
-                  onClick={() => triggerExport('leave')}
-                  className="py-2.5 w-full bg-[#111115] hover:bg-white/5 text-white border border-white/10 rounded-xl text-xs font-bold transition-colors"
-                >
-                  Export CSV
-                </button>
+              {/* Attendance Log Table */}
+              <div className="glass rounded-2xl overflow-hidden border border-white/5">
+                <table className="w-full border-collapse text-left text-sm text-gray-400">
+                  <thead className="bg-[#111115] text-xs uppercase font-bold text-white border-b border-white/5">
+                    <tr>
+                      <th className="px-6 py-4">Date</th>
+                      <th className="px-6 py-4">Active Time</th>
+                      <th className="px-6 py-4">Inactive Time</th>
+                      <th className="px-6 py-4">Hours</th>
+                      <th className="px-6 py-4">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-white/5">
+                    {attendance.map((log: any) => (
+                      <tr key={log.id} className="hover:bg-white/5 transition-colors">
+                        <td className="px-6 py-4 font-bold text-white">
+                          {new Date(log.date || log.work_date).toLocaleDateString()}
+                        </td>
+                        <td className="px-6 py-4">
+                          {log.check_in ? new Date(log.check_in).toLocaleTimeString() : '—'}
+                        </td>
+                        <td className="px-6 py-4">
+                          {log.check_out ? new Date(log.check_out).toLocaleTimeString() : '—'}
+                        </td>
+                        <td className="px-6 py-4">
+                          {log.working_hours != null ? `${log.working_hours} hrs` : '0.00 hrs'}
+                        </td>
+                        <td className="px-6 py-4">
+                          <span className={`text-[10px] px-2.5 py-1 rounded-full font-bold uppercase ${
+                            log.status === 'ACTIVE' || log.status === 'PRESENT' ? 'bg-emerald-500/10 text-emerald-400' :
+                            log.status === 'COMPLETED' ? 'bg-sky-500/10 text-sky-400' :
+                            'bg-red-500/10 text-red-400'
+                          }`}>
+                            {log.status === 'LEAVE' ? 'LEAVE DAY' : log.status}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
 
       </main>
     </div>

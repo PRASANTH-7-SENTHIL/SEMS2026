@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { 
   Building, Users, Briefcase, Award, FileText, Bot, LogOut, Plus, 
   Trash2, Edit3, ShieldAlert, Sparkles, Send, CheckCircle, BarChart3, TrendingUp,
-  CheckSquare, FolderOpen, Folder, Upload, Eye, EyeOff, UserCheck, Menu, X
+  CheckSquare, FolderOpen, Folder, Upload, Eye, EyeOff, UserCheck, Menu, X, MessageSquare
 } from 'lucide-react';
 import { 
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, LineChart, Line 
@@ -27,7 +27,7 @@ export default function HRDashboard() {
   const router = useRouter();
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<'overview' | 'departments' | 'teams' | 'leads' | 'employees' | 'announcements' | 'reports' | 'ai' | 'tasks' | 'files' | 'deleted'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'departments' | 'teams' | 'leads' | 'employees' | 'announcements' | 'tasks' | 'files' | 'deleted' | 'inquiries'>('overview');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   // Stats State
@@ -49,6 +49,7 @@ export default function HRDashboard() {
   const [tasksList, setTasksList] = useState<any[]>([]);
   const [filesList, setFilesList] = useState<any[]>([]);
   const [deletedLogs, setDeletedLogs] = useState<any[]>([]);
+  const [inquiries, setInquiries] = useState<any[]>([]);
 
   // Form Modals / Input fields
   const [deptForm, setDeptForm] = useState({ id: '', name: '', description: '' });
@@ -99,6 +100,7 @@ export default function HRDashboard() {
     target_id: '' // team_id, lead user_id, or employee user_id
   });
   const [commMsg, setCommMsg] = useState('');
+  const [commFile, setCommFile] = useState<File | null>(null);
 
   // AI Assistant Chat state
   const [aiChat, setAiChat] = useState<Array<{ role: 'User' | 'Assistant'; content: string }>>([
@@ -186,6 +188,11 @@ export default function HRDashboard() {
       const logsRes = await fetch('/api/deleted-logs');
       const logsData = await logsRes.json();
       setDeletedLogs(logsData.logs || []);
+
+      // Load client direct inquiries
+      const inqRes = await fetch('/api/inquiries', { credentials: 'include', cache: 'no-store' });
+      const inqData = inqRes.ok ? await inqRes.json().catch(() => ({})) : {};
+      setInquiries(inqData.inquiries || []);
 
       const completed = allTasks.filter((t: any) => t.status === 'COMPLETED').length;
       const pending = allTasks.filter((t: any) => t.status !== 'COMPLETED').length;
@@ -413,73 +420,82 @@ export default function HRDashboard() {
 
 
 
-  // Targeted Comments / Broadcaster
+  // Targeted Announcements / Broadcaster (supports photos & files)
   const handleCommSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setCommMsg('');
     if (!commForm.message || !commForm.message.trim()) {
-      alert('Please enter a comment.');
+      alert('Please enter an announcement message.');
       return;
     }
 
     try {
-      if (commForm.type === 'overall') {
-        const res = await fetch('/api/announcements', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ title: 'HR Broadcast Alert', content: commForm.message, target_role: 'ALL' }),
-        });
-        if (res.ok) {
-          setCommMsg('Overall broadcast announcement published!');
-          setCommForm({ type: 'overall', message: '', target_id: '' });
-          loadAllData();
-        } else {
-          alert('Failed to publish broadcast announcement.');
-        }
-      } 
-      else if (commForm.type === 'team') {
+      let targetRole = 'ALL';
+      let targetLabel = 'Overall (All HR, TL & Employees)';
+      let title = 'Company Broadcast Announcement';
+
+      if (commForm.type === 'lead') {
         if (!commForm.target_id) {
-          alert('Please select a target team.');
+          alert('Please select a Team Lead under your HR account.');
           return;
         }
-        const res = await fetch('/api/chat', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ message: `[HR Admin Comment]: ${commForm.message}`, teamId: commForm.target_id }),
-        });
-        if (res.ok) {
-          setCommMsg('Comment posted to team chat successfully!');
-          setCommForm({ type: 'overall', message: '', target_id: '' });
-        } else {
-          alert('Failed to post comment to team chat.');
-        }
-      } 
-      else if (commForm.type === 'lead' || commForm.type === 'employee') {
-        if (!commForm.target_id) {
-          alert('Please select a target recipient.');
-          return;
-        }
-        const res = await fetch('/api/notifications', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            user_id: commForm.target_id,
-            title: 'HR Admin Direct Comment',
-            message: commForm.message,
-            type: 'ALERT',
-            link: '#'
-          }),
-        });
-        if (res.ok) {
-          setCommMsg(`Direct comment sent successfully!`);
-          setCommForm({ type: 'overall', message: '', target_id: '' });
-        } else {
-          alert('Failed to send direct comment.');
-        }
+        const isAllTL = commForm.target_id === 'ALL_TL';
+        const selectedLead = !isAllTL
+          ? leads.find((l) => String(l.team_lead_id || l.id) === String(commForm.target_id))
+          : null;
+        targetRole = 'TEAM_LEAD';
+        targetLabel = isAllTL
+          ? 'All Team Leads (Under HR)'
+          : selectedLead
+          ? `Team Lead: ${selectedLead.full_name} (${selectedLead.team_lead_id})`
+          : `Team Lead: ${commForm.target_id}`;
+        title = isAllTL ? 'All Team Leads Announcement' : 'Team Lead Announcement';
+      } else if (commForm.type === 'employee') {
+        targetRole = 'EMPLOYEE';
+        targetLabel = 'All Employees (Under HR)';
+        title = 'Employee Announcement';
       }
-    } catch (err) {
-      console.error(err);
-      alert('Error sending communication.');
+
+      let attachmentPayload: Record<string, string> = {};
+      if (commFile) {
+        const dataUri = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result));
+          reader.onerror = () => reject(new Error('Failed to read selected file.'));
+          reader.readAsDataURL(commFile);
+        });
+        attachmentPayload = {
+          fileName: commFile.name,
+          mimeType: commFile.type || 'application/octet-stream',
+          dataUri,
+        };
+      }
+
+      const res = await fetch('/api/announcements', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          title,
+          content: commForm.message,
+          target_role: targetRole,
+          target_id: commForm.type === 'lead' && commForm.target_id !== 'ALL_TL' ? commForm.target_id : null,
+          target_label: targetLabel,
+          ...attachmentPayload,
+        }),
+      });
+
+      const d = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setCommMsg(`Published to ${targetLabel}!`);
+        setCommForm({ type: 'overall', message: '', target_id: '' });
+        setCommFile(null);
+        loadAllData();
+      } else {
+        alert(d.error || 'Failed to publish announcement.');
+      }
+    } catch (err: any) {
+      alert(err.message || 'Error publishing announcement.');
     }
   };
 
@@ -735,14 +751,6 @@ export default function HRDashboard() {
               <Award size={18} /> Announcements
             </button>
             <button
-              onClick={() => { setActiveTab('reports'); setMobileMenuOpen(false); }}
-              className={`flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-all ${
-                activeTab === 'reports' ? 'bg-red-600 text-white' : 'text-gray-400 hover:text-white hover:bg-white/5'
-              }`}
-            >
-              <FileText size={18} /> Exports
-            </button>
-            <button
               onClick={() => { setActiveTab('tasks'); setMobileMenuOpen(false); }}
               className={`flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-all ${
                 activeTab === 'tasks' ? 'bg-red-600 text-white' : 'text-gray-400 hover:text-white hover:bg-white/5'
@@ -767,12 +775,19 @@ export default function HRDashboard() {
               <Trash2 size={18} /> Deleted IDs Log
             </button>
             <button
-              onClick={() => { setActiveTab('ai'); setMobileMenuOpen(false); }}
-              className={`flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-all border border-red-500/10 ${
-                activeTab === 'ai' ? 'bg-red-600 text-white' : 'text-red-500 hover:bg-red-500/5'
+              onClick={() => { setActiveTab('inquiries'); setMobileMenuOpen(false); }}
+              className={`flex items-center justify-between gap-2 px-4 py-3 rounded-xl text-sm font-semibold transition-all ${
+                activeTab === 'inquiries' ? 'bg-red-600 text-white' : 'text-gray-400 hover:text-white hover:bg-white/5'
               }`}
             >
-              <Bot size={18} /> AI Assistant
+              <span className="flex items-center gap-3">
+                <MessageSquare size={18} /> Direct Inquiry
+              </span>
+              {inquiries.filter((i) => i.status === 'NEW').length > 0 && (
+                <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-bold">
+                  {inquiries.filter((i) => i.status === 'NEW').length}
+                </span>
+              )}
             </button>
           </nav>
         </div>
@@ -1178,7 +1193,7 @@ export default function HRDashboard() {
                         </button>
                       </td>
                       <td className="px-6 py-4 text-gray-300 font-mono text-xs">{lead.email || lead.login_id}</td>
-                      <td className="px-6 py-4 text-emerald-400 font-mono text-xs font-bold">{lead.password || '@tl10000'}</td>
+                      <td className="px-6 py-4 text-emerald-400 font-mono text-xs font-bold">{lead.password || '••••••••'}</td>
                     </tr>
                   ))}
                   {leads.length === 0 && (
@@ -1409,18 +1424,68 @@ export default function HRDashboard() {
             <div className="lg:col-span-2 space-y-6">
               <h1 className="text-3xl font-extrabold text-white">Announcements</h1>
               <div className="space-y-4">
-                {announcements.map((a) => (
-                  <div key={a.id} className="glass p-6 rounded-2xl space-y-3">
-                    <div className="flex justify-between items-start">
-                      <span className="text-[10px] bg-red-500/10 text-red-400 px-2 py-0.5 rounded-full font-bold uppercase">
-                        Target: {a.target_role}
-                      </span>
-                      <span className="text-xs text-gray-500">{new Date(a.created_at).toLocaleDateString()}</span>
-                    </div>
-                    <h3 className="text-lg font-bold text-white">{a.title}</h3>
-                    <p className="text-sm text-gray-400 leading-relaxed">{a.content}</p>
+                {announcements.length === 0 ? (
+                  <div className="glass p-10 rounded-2xl text-center text-gray-500 border border-white/5 text-sm">
+                    No announcements published yet.
                   </div>
-                ))}
+                ) : (
+                  announcements.map((a) => {
+                    const isImg =
+                      String(a.mime_type || '').startsWith('image/') ||
+                      /\.(png|jpe?g|gif|webp|bmp)$/i.test(String(a.file_name || a.file_url || ''));
+                    return (
+                      <div key={a.id} className="glass p-6 rounded-2xl space-y-3 border border-white/5">
+                        <div className="flex justify-between items-start gap-2">
+                          <span className="text-[10px] bg-red-500/10 text-red-400 px-2.5 py-0.5 rounded-full font-bold uppercase">
+                            Target: {a.target_label || a.target_role}
+                          </span>
+                          <div className="flex items-center gap-3">
+                            <span className="text-xs text-gray-500">{new Date(a.created_at).toLocaleString()}</span>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                if (!confirm('Delete this announcement?')) return;
+                                const res = await fetch(`/api/announcements/${a.id}`, {
+                                  method: 'DELETE',
+                                  credentials: 'include',
+                                });
+                                if (res.ok) loadAllData();
+                              }}
+                              className="text-red-400 hover:text-red-300"
+                              title="Delete announcement"
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
+                        </div>
+                        <h3 className="text-lg font-bold text-white">{a.title}</h3>
+                        <p className="text-sm text-gray-300 leading-relaxed whitespace-pre-wrap">{a.content}</p>
+                        {a.file_url && (
+                          <div className="pt-2">
+                            {isImg ? (
+                              <a href={a.file_url} target="_blank" rel="noreferrer" className="inline-block">
+                                <img
+                                  src={a.file_url}
+                                  alt={a.file_name || 'Announcement image'}
+                                  className="max-h-64 rounded-xl border border-white/10 object-contain bg-black/30"
+                                />
+                              </a>
+                            ) : (
+                              <a
+                                href={a.file_url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-xs text-red-400"
+                              >
+                                <Upload size={13} /> {a.file_name || 'Download Attachment'}
+                              </a>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })
+                )}
               </div>
             </div>
 
@@ -1440,34 +1505,15 @@ export default function HRDashboard() {
                       onChange={(e) => setCommForm({ ...commForm, type: e.target.value, target_id: '' })}
                       className="w-full bg-[#111115] border border-white/10 focus:border-red-500 rounded-lg px-3 py-2.5 text-sm text-white focus:outline-none"
                     >
-                      <option value="overall">Overall (Company Broadcast)</option>
-                      <option value="team">Team Chat Room Comment</option>
-                      <option value="lead">Targeted Team Lead Alert</option>
-                      <option value="employee">Targeted Employee Alert</option>
+                      <option value="overall">Overall (All Employees, TL &amp; HR)</option>
+                      <option value="lead">Targeted Team Lead (Select TL)</option>
+                      <option value="employee">All Employees (Under HR)</option>
                     </select>
                   </div>
 
-                  {/* Target selectors based on categories */}
-                  {commForm.type === 'team' && (
-                    <div className="space-y-1">
-                      <label className="text-[10px] text-gray-400 uppercase font-semibold">Select Target Team</label>
-                      <select 
-                        required
-                        value={commForm.target_id}
-                        onChange={(e) => setCommForm({ ...commForm, target_id: e.target.value })}
-                        className="w-full bg-[#111115] border border-white/10 focus:border-red-500 rounded-lg px-3 py-2.5 text-sm text-white focus:outline-none"
-                      >
-                        <option value="">Choose Team</option>
-                        {teams.map((t) => (
-                          <option key={t.id} value={t.id}>{t.name}</option>
-                        ))}
-                      </select>
-                    </div>
-                  )}
-
                   {commForm.type === 'lead' && (
                     <div className="space-y-1">
-                      <label className="text-[10px] text-gray-400 uppercase font-semibold">Select Target Team Lead</label>
+                      <label className="text-[10px] text-gray-400 uppercase font-semibold">Select Team Lead (Under HR)</label>
                       <select 
                         required
                         value={commForm.target_id}
@@ -1475,29 +1521,24 @@ export default function HRDashboard() {
                         className="w-full bg-[#111115] border border-white/10 focus:border-red-500 rounded-lg px-3 py-2.5 text-sm text-white focus:outline-none"
                       >
                         <option value="">Choose Team Lead</option>
+                        <option value="ALL_TL">All Team Leads (Under HR)</option>
                         {leads.map((l) => (
-                          <option key={l.user_id} value={l.user_id}>{l.first_name} {l.last_name}</option>
+                          <option key={l.team_lead_id || l.id} value={l.team_lead_id || l.id}>
+                            {l.full_name} ({l.team_lead_id}{l.team_name ? ` — ${l.team_name}` : ''})
+                          </option>
                         ))}
                       </select>
                     </div>
                   )}
 
-                  {commForm.type === 'employee' && (
-                    <div className="space-y-1">
-                      <label className="text-[10px] text-gray-400 uppercase font-semibold">Select Target Employee</label>
-                      <select 
-                        required
-                        value={commForm.target_id}
-                        onChange={(e) => setCommForm({ ...commForm, target_id: e.target.value })}
-                        className="w-full bg-[#111115] border border-white/10 focus:border-red-500 rounded-lg px-3 py-2.5 text-sm text-white focus:outline-none"
-                      >
-                        <option value="">Choose Employee</option>
-                        {employeesList.map((emp) => (
-                          <option key={emp.user_id} value={emp.user_id}>{emp.first_name} {emp.last_name} ({emp.emp_id})</option>
-                        ))}
-                      </select>
-                    </div>
-                  )}
+                  <div className="space-y-1">
+                    <label className="text-[10px] text-gray-400 uppercase font-semibold">Attach Photo / File (Optional)</label>
+                    <input
+                      type="file"
+                      onChange={(e) => setCommFile(e.target.files?.[0] || null)}
+                      className="w-full bg-[#111115] border border-white/10 rounded-lg px-3 py-2 text-xs text-gray-300 file:mr-3 file:rounded file:border-0 file:bg-red-600/20 file:px-2.5 file:py-1 file:text-xs file:font-semibold file:text-red-400"
+                    />
+                  </div>
 
                   <div className="space-y-1">
                     <label className="text-[10px] text-gray-400 uppercase font-semibold">Comment Message</label>
@@ -1515,193 +1556,6 @@ export default function HRDashboard() {
                   </button>
                 </form>
               </div>
-            </div>
-          </div>
-        )}
-
-        {/* Tab 6: Reports Export */}
-        {activeTab === 'reports' && (
-          <div className="space-y-6">
-            <div>
-              <h1 className="text-3xl font-extrabold text-white">Generate Operational Reports</h1>
-              <p className="text-gray-400 text-sm mt-1">Compile live datasets from PostgreSQL. Export formats: CSV (Excel Compatible).</p>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              <div className="glass p-6 rounded-2xl flex flex-col justify-between h-48 border border-white/5 hover:border-red-500/20 transition-all">
-                <div className="space-y-2">
-                  <h3 className="font-bold text-white text-lg">Attendance Logs</h3>
-                  <p className="text-xs text-gray-400">Check-in and check-out intervals, late marks, and total hours worked.</p>
-                </div>
-                <button 
-                  onClick={() => triggerReportDownload('attendance')}
-                  className="py-2.5 w-full bg-[#111115] hover:bg-white/5 text-white border border-white/10 rounded-xl text-xs font-bold transition-colors"
-                >
-                  Export CSV
-                </button>
-              </div>
-
-              <div className="glass p-6 rounded-2xl flex flex-col justify-between h-48 border border-white/5 hover:border-red-500/20 transition-all">
-                <div className="space-y-2">
-                  <h3 className="font-bold text-white text-lg">Task Assignments</h3>
-                  <p className="text-xs text-gray-400">Track task completion rates, deadlines, and current progress metrics.</p>
-                </div>
-                <button 
-                  onClick={() => triggerReportDownload('task')}
-                  className="py-2.5 w-full bg-[#111115] hover:bg-white/5 text-white border border-white/10 rounded-xl text-xs font-bold transition-colors"
-                >
-                  Export CSV
-                </button>
-              </div>
-
-              <div className="glass p-6 rounded-2xl flex flex-col justify-between h-48 border border-white/5 hover:border-red-500/20 transition-all">
-                <div className="space-y-2">
-                  <h3 className="font-bold text-white text-lg">Leave History</h3>
-                  <p className="text-xs text-gray-400">Leave requests, type categories, approval actions, and remaining balances.</p>
-                </div>
-                <button 
-                  onClick={() => triggerReportDownload('leave')}
-                  className="py-2.5 w-full bg-[#111115] hover:bg-white/5 text-white border border-white/10 rounded-xl text-xs font-bold transition-colors"
-                >
-                  Export CSV
-                </button>
-              </div>
-
-              <div className="glass p-6 rounded-2xl flex flex-col justify-between h-48 border border-white/5 hover:border-red-500/20 transition-all">
-                <div className="space-y-2">
-                  <h3 className="font-bold text-white text-lg">Employee Roster</h3>
-                  <p className="text-xs text-gray-400">List of all active Employee IDs, designations, contact numbers, and teams.</p>
-                </div>
-                <button 
-                  onClick={() => triggerReportDownload('employee')}
-                  className="py-2.5 w-full bg-[#111115] hover:bg-white/5 text-white border border-white/10 rounded-xl text-xs font-bold transition-colors"
-                >
-                  Export CSV
-                </button>
-              </div>
-
-              <div className="glass p-6 rounded-2xl flex flex-col justify-between h-48 border border-white/5 hover:border-red-500/20 transition-all">
-                <div className="space-y-2">
-                  <h3 className="font-bold text-white text-lg">Operational Teams</h3>
-                  <p className="text-xs text-gray-400">Compiled listing of teams, their assigned Leads, and headcount statistics.</p>
-                </div>
-                <button 
-                  onClick={() => triggerReportDownload('team')}
-                  className="py-2.5 w-full bg-[#111115] hover:bg-white/5 text-white border border-white/10 rounded-xl text-xs font-bold transition-colors"
-                >
-                  Export CSV
-                </button>
-              </div>
-
-              <div className="glass p-6 rounded-2xl flex flex-col justify-between h-48 border border-white/5 hover:border-red-500/20 transition-all">
-                <div className="space-y-2">
-                  <h3 className="font-bold text-white text-lg">Department Audits</h3>
-                  <p className="text-xs text-gray-400">Audit counts of nested teams and total employees under each department.</p>
-                </div>
-                <button 
-                  onClick={() => triggerReportDownload('department')}
-                  className="py-2.5 w-full bg-[#111115] hover:bg-white/5 text-white border border-white/10 rounded-xl text-xs font-bold transition-colors"
-                >
-                  Export CSV
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Tab 7: AI Assistant Chat & Monthly Summary */}
-        {activeTab === 'ai' && (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-            {/* AI Assistant Chatbot */}
-            <div className="glass rounded-2xl border border-white/5 flex flex-col h-[550px] overflow-hidden">
-              <div className="p-4 bg-[#111115] border-b border-white/5 flex items-center gap-2 text-white font-bold">
-                <Bot className="text-red-500" size={20} />
-                <span>SEMS AI Consultant Chat</span>
-                <span className="text-[9px] bg-red-500/10 text-red-500 px-2 py-0.5 rounded-full font-bold ml-auto uppercase tracking-widest">
-                  GEMINI ACTIVE
-                </span>
-              </div>
-
-              {/* Message History */}
-              <div className="flex-1 p-4 overflow-y-auto space-y-4">
-                {aiChat.map((chat, idx) => (
-                  <div key={idx} className={`flex ${chat.role === 'User' ? 'justify-end' : 'justify-start'}`}>
-                    <div className={`p-4 rounded-2xl max-w-[80%] text-sm leading-relaxed ${
-                      chat.role === 'User' 
-                        ? 'bg-red-600 text-white rounded-tr-none' 
-                        : 'bg-white/5 text-gray-300 border border-white/5 rounded-tl-none'
-                    }`}>
-                      <div className="text-[10px] text-white/55 font-bold uppercase tracking-wider mb-1">
-                        {chat.role}
-                      </div>
-                      <p>{chat.content}</p>
-                    </div>
-                  </div>
-                ))}
-                {aiChatLoading && (
-                  <div className="flex justify-start">
-                    <div className="bg-white/5 border border-white/5 p-4 rounded-2xl rounded-tl-none text-xs text-gray-500 tracking-wider animate-pulse flex items-center gap-2">
-                      <Sparkles size={14} className="animate-spin text-red-500" />
-                      AI IS THINKING...
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              <form onSubmit={sendChatMessage} className="p-4 bg-[#111115] border-t border-white/5 flex gap-2">
-                <input
-                  required
-                  type="text"
-                  value={aiMessage}
-                  onChange={(e) => setAiMessage(e.target.value)}
-                  placeholder="Ask about team burnout, kpi analysis, leave overlaps..."
-                  className="flex-1 bg-[#0a0a0b] border border-white/10 focus:border-red-500 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none"
-                />
-                <button type="submit" className="p-2.5 bg-red-600 hover:bg-red-500 rounded-xl text-white transition-colors">
-                  <Send size={16} />
-                </button>
-              </form>
-            </div>
-
-            {/* AI monthly operations report */}
-            <div className="glass p-6 rounded-2xl flex flex-col justify-between border border-white/5 h-[550px] overflow-hidden">
-              <div className="space-y-4 overflow-y-auto flex-1 pr-2">
-                <div className="flex justify-between items-start">
-                  <div>
-                    <h3 className="font-bold text-white text-lg flex items-center gap-2">
-                      <Sparkles size={18} className="text-red-500" />
-                      AI Executive Operations Report
-                    </h3>
-                    <p className="text-xs text-gray-400 mt-0.5">Auto-generates operations gaps, performance summaries, and forecasts.</p>
-                  </div>
-                </div>
-
-                {aiReportLoading ? (
-                  <div className="flex flex-col items-center justify-center h-64 text-gray-500 gap-2">
-                    <div className="w-10 h-10 border-4 border-red-500/20 border-t-red-600 rounded-full animate-spin"></div>
-                    <span className="text-xs font-bold tracking-wider animate-pulse uppercase">Compiling telemetry...</span>
-                  </div>
-                ) : aiReport ? (
-                  <div className="p-5 bg-white/5 rounded-xl border border-white/5 space-y-4 text-sm leading-relaxed text-gray-300 font-sans">
-                    <pre className="whitespace-pre-wrap font-sans text-xs">{aiReport}</pre>
-                  </div>
-                ) : (
-                  <div className="flex flex-col items-center justify-center h-64 text-center text-gray-500 space-y-3">
-                    <Bot size={40} className="text-gray-600" />
-                    <div>
-                      <p className="text-sm font-bold text-gray-400">No Report Generated</p>
-                      <p className="text-xs">Compile this month's operations and metrics using the button below.</p>
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              <button 
-                onClick={generateMonthlySummaryReport}
-                className="py-3 mt-6 bg-red-600 hover:bg-red-500 text-white rounded-xl text-xs font-bold tracking-wider uppercase transition-colors"
-              >
-                Compile Operations Summary
-              </button>
             </div>
           </div>
         )}
@@ -2101,6 +1955,79 @@ export default function HRDashboard() {
                 </tbody>
               </table>
             </div>
+          </div>
+        )}
+
+        {/* Direct Inquiry Tab */}
+        {activeTab === 'inquiries' && (
+          <div className="space-y-6">
+            <div>
+              <h1 className="text-3xl font-extrabold text-white">Direct Inquiry</h1>
+              <p className="text-gray-400 text-sm mt-1">Client messages and inquiries submitted from the public portal.</p>
+            </div>
+
+            {inquiries.length === 0 ? (
+              <div className="glass p-12 rounded-2xl text-center text-gray-500 border border-white/5">
+                No client inquiries received yet.
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {inquiries.map((inq) => (
+                  <div key={inq.id} className="glass p-6 rounded-2xl border border-white/5 space-y-3">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div>
+                        <h3 className="text-lg font-bold text-white">{inq.name}</h3>
+                        <p className="text-xs text-red-400 font-mono">{inq.email}</p>
+                        <p className="text-[11px] text-gray-500 mt-1">
+                          {new Date(inq.created_at).toLocaleString()}
+                        </p>
+                      </div>
+                      <span className={`text-[10px] px-2.5 py-1 rounded-full font-bold uppercase ${
+                        inq.status === 'NEW' ? 'bg-amber-500/15 text-amber-400' : 'bg-emerald-500/15 text-emerald-400'
+                      }`}>
+                        {inq.status}
+                      </span>
+                    </div>
+                    <p className="text-sm text-gray-300 leading-relaxed whitespace-pre-wrap bg-white/[0.02] border border-white/5 rounded-xl p-4">
+                      {inq.message}
+                    </p>
+                    <div className="flex items-center justify-end gap-2 pt-1">
+                      {inq.status === 'NEW' && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const res = await fetch(`/api/inquiries/${inq.id}`, {
+                              method: 'PATCH',
+                              headers: { 'Content-Type': 'application/json' },
+                              credentials: 'include',
+                              body: JSON.stringify({ status: 'READ' }),
+                            });
+                            if (res.ok) loadAllData();
+                          }}
+                          className="px-3 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 text-xs font-semibold"
+                        >
+                          Mark as Read
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          if (!confirm(`Delete inquiry from "${inq.name}"?`)) return;
+                          const res = await fetch(`/api/inquiries/${inq.id}`, {
+                            method: 'DELETE',
+                            credentials: 'include',
+                          });
+                          if (res.ok) loadAllData();
+                        }}
+                        className="px-3 py-1.5 rounded-lg bg-red-600/10 hover:bg-red-600/20 text-red-400 text-xs font-semibold inline-flex items-center gap-1"
+                      >
+                        <Trash2 size={12} /> Delete
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
 
