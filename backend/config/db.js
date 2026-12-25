@@ -6,7 +6,10 @@ const bcrypt = require('bcryptjs');
 let pool = null;
 let mode = 'mysql'; // 'mysql' | 'json'
 
-const STORE_PATH = path.join(__dirname, '../../database/sems-store.json');
+const os = require('os');
+const STORE_PATH = process.env.VERCEL
+  ? path.join(os.tmpdir(), 'sems-store.json')
+  : path.join(__dirname, '../../database/sems-store.json');
 
 const emptyStore = () => ({
   hr_accounts: [],
